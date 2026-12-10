@@ -1,19 +1,17 @@
 cmake_minimum_required(VERSION 4.2)
+set(CMAKE_TOOLCHAIN_FILE
+        "${CMAKE_CURRENT_SOURCE_DIR}/vendor/vcpkg/scripts/buildsystems/vcpkg.cmake"
+        CACHE STRING "")
+
 project(VLCheap)
 
 set(CMAKE_CXX_STANDARD 17)
 
-set( SRC_DIR        "${CMAKE_CURRENT_SOURCE_DIR}/src" )
-set( VENDOR_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/vendor" )
+find_package(FFMPEG REQUIRED)
 
-set(PROJECT_SOURCES
-        ${SRC_DIR}/main.cpp
-)
+add_executable(${PROJECT_NAME} src/main.cpp)
 
-add_executable(${PROJECT_NAME}
-        ${PROJECT_SOURCES}
-)
+target_include_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIRS})
+target_link_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_LIBRARY_DIRS})
+target_link_libraries(${PROJECT_NAME} PRIVATE ${FFMPEG_LIBRARIES})
 
-target_include_directories(${PROJECT_NAME} PRIVATE
-        ${VENDOR_DIR}/FFmpeg
-)
