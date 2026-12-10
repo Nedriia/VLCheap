@@ -32,6 +32,19 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Create vcpkg cache dir
+        shell: bash
+        run: mkdir -p .vcpkg-cache
+
+      - name: Restore vcpkg cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-v1-${{ matrix.os }}-${{ matrix.compiler }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-v1-${{ matrix.os }}-${{ matrix.compiler }}-
+
       - name: Install Ninja
         uses: seanmiddleditch/gha-setup-ninja@v6
 
@@ -62,9 +75,40 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Cache vcpkg binaries
-        uses: actions/cache@v4
+      - name: Configure CMake (msvc)
+        if: matrix.compiler == 'msvc'
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER=cl
+
+      - name: Configure CMake (clang-cl)
+        if: matrix.compiler == 'clang-cl'
+        run: >
+          cmake -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe"
+          -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe"
+
+      - name: Configure CMake (gcc)
+        if: matrix.compiler == 'gcc'
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc
+
+      - name: Configure CMake (clang)
+        if: matrix.compiler == 'clang'
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
+
+      # Sauvegarde le cache même si une étape suivante échoue
+      - name: Save vcpkg cache
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ matrix.os }}-${{ matrix.compiler }}-${{ hashFiles('vcpkg.json', '.gitmodules') }}-${{ hashFiles('vendor/vcpkg/.git') }}
-          restore-keys: |
+          key: vcpkg-v1-${{ matrix.os }}-${{ matrix.compiler }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Show vcpkg logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          cat build/vcpkg-manifest-install.log || true
+          find vendor/vcpkg/buildtrees -name "*.log" -exec tail -n 40 {} \; || true
