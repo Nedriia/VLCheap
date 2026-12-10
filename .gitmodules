@@ -1,3 +1,6 @@
-[submodule "vendor/FFmpeg"]
-	path = vendor/FFmpeg
-	url = https://github.com/FFmpeg/FFmpeg.git
+[submodule "vendor/vendor/vcpkg"]
+	path = vendor/vendor/vcpkg
+	url = https://github.com/microsoft/vcpkg
+[submodule "vendor/vcpkg"]
+	path = vendor/vcpkg
+	url = https://github.com/microsoft/vcpkg
