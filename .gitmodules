@@ -1,0 +1,3 @@
+[submodule "vendor/FFmpeg"]
+	path = vendor/FFmpeg
+	url = https://github.com/FFmpeg/FFmpeg.git
