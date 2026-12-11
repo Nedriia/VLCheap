@@ -44,12 +44,12 @@ int main( int argc,char* argv[] )
 		for( int i = 0; i < pFormatCtx->nb_streams; ++i )
 		{
 			AVCodecParameters* pLocalCodecParameters = pFormatCtx->streams[ i ]->codecpar;
-			printf( "AVStream->time_base before open coded %d/%d",pFormatCtx->streams[ i ]->time_base.num,pFormatCtx->streams[ i ]->time_base.den );
-			printf( "AVStream->r_frame_rate before open coded %d/%d",pFormatCtx->streams[ i ]->r_frame_rate.num,pFormatCtx->streams[ i ]->r_frame_rate.den );
-			printf( "AVStream->start_time %" PRId64,pFormatCtx->streams[ i ]->start_time );
-			printf( "AVStream->duration %" PRId64,pFormatCtx->streams[ i ]->duration );
+			printf( "AVStream->time_base before open coded %d/%d \n",pFormatCtx->streams[ i ]->time_base.num,pFormatCtx->streams[ i ]->time_base.den );
+			printf( "AVStream->r_frame_rate before open coded %d/%d \n",pFormatCtx->streams[ i ]->r_frame_rate.num,pFormatCtx->streams[ i ]->r_frame_rate.den );
+			printf( "AVStream->start_time % \n" PRId64,pFormatCtx->streams[ i ]->start_time );
+			printf( "AVStream->duration % \n" PRId64,pFormatCtx->streams[ i ]->duration );
 
-			printf( "finding the proper decoder (CODEC)" );
+			printf( "finding the proper decoder (CODEC) \n" );
 
 			if( pLocalCodecParameters != nullptr )
 			{
@@ -66,11 +66,6 @@ int main( int argc,char* argv[] )
 					printf( "Video Codec: resolution %d x %d :\n",pLocalCodecParameters->width,pLocalCodecParameters->height );
 					pCodec = pLocalCodec;
 					pCodecParameters = pCodecParameters;
-
-					//Will hold context for decode process
-					AVCodecContext* pCodecContext = avcodec_alloc_context3( pCodec );
-					avcodec_parameters_to_context( pCodecContext,pCodecParameters );
-					avcodec_open2( pCodecContext,pCodec,nullptr );
 				}
 				else if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_AUDIO )
 				{
@@ -80,6 +75,7 @@ int main( int argc,char* argv[] )
 			}
 		}
 
+		//Will hold context for decode process
 		AVCodecContext* pCodecContext = avcodec_alloc_context3( pCodec );
 		if( pCodecContext == nullptr )
 		{
@@ -111,10 +107,10 @@ int main( int argc,char* argv[] )
 			return -1;
 		}
 
-		while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
+		/*while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
 		{
-
-		}
+			printf( "%i", pPacket->time_base.num );
+		}*/
 
 		avformat_close_input( &pFormatCtx );
 	}
