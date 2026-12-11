@@ -7,6 +7,8 @@ project(VLCheap)
 
 set(CMAKE_CXX_STANDARD 17)
 
+set( VENDOR_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/vendor" )
+
 find_package(FFMPEG REQUIRED)
 
 add_executable(${PROJECT_NAME} src/main.cpp)
@@ -15,3 +17,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(${PROJECT_NAME} PRIVATE ${FFMPEG_LIBRARIES})
 
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+add_subdirectory(${VENDOR_DIR}/SDL EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3)
