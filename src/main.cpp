@@ -1,4 +1,5 @@
 #include <iostream>
+#include <inttypes.h>
 
 extern "C" {
 #include <libavutil/motion_vector.h>
@@ -46,10 +47,10 @@ int main( int argc,char* argv[] )
 			AVCodecParameters* pLocalCodecParameters = pFormatCtx->streams[ i ]->codecpar;
 			printf( "AVStream->time_base before open coded %d/%d \n",pFormatCtx->streams[ i ]->time_base.num,pFormatCtx->streams[ i ]->time_base.den );
 			printf( "AVStream->r_frame_rate before open coded %d/%d \n",pFormatCtx->streams[ i ]->r_frame_rate.num,pFormatCtx->streams[ i ]->r_frame_rate.den );
-			printf( "AVStream->start_time % \n" PRId64,pFormatCtx->streams[ i ]->start_time );
-			printf( "AVStream->duration % \n" PRId64,pFormatCtx->streams[ i ]->duration );
+			printf( "AVStream->start_time %" PRId64"\n",pFormatCtx->streams[ i ]->start_time );
+			printf( "AVStream->duration %" PRId64"\n",pFormatCtx->streams[i]->duration);
 
-			printf( "finding the proper decoder (CODEC) \n" );
+			printf( "\nFinding the proper decoder (CODEC) : \n" );
 
 			if( pLocalCodecParameters != nullptr )
 			{
@@ -65,7 +66,7 @@ int main( int argc,char* argv[] )
 				{
 					printf( "Video Codec: resolution %d x %d :\n",pLocalCodecParameters->width,pLocalCodecParameters->height );
 					pCodec = pLocalCodec;
-					pCodecParameters = pCodecParameters;
+					pCodecParameters = pLocalCodecParameters;
 				}
 				else if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_AUDIO )
 				{
@@ -74,7 +75,7 @@ int main( int argc,char* argv[] )
 				printf( "\tCodec %s ID %d bit_rate %lld \n",pLocalCodec->long_name,pLocalCodec->id,pLocalCodecParameters->bit_rate );
 			}
 		}
-
+		std::cout << std::endl;
 		//Will hold context for decode process
 		AVCodecContext* pCodecContext = avcodec_alloc_context3( pCodec );
 		if( pCodecContext == nullptr )
@@ -107,10 +108,12 @@ int main( int argc,char* argv[] )
 			return -1;
 		}
 
-		/*while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
+		int i = 0;
+		while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
 		{
-			printf( "%i", pPacket->time_base.num );
-		}*/
+			printf( "Packet n~%i; pts %" PRId64",dts %" PRId64",size %" PRId64",duration %" PRId64",pos %" PRId64" \n",i,pPacket->pts,pPacket->dts,pPacket->size,pPacket->duration,pPacket->pos );
+			++i;
+		}
 
 		avformat_close_input( &pFormatCtx );
 	}
