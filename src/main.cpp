@@ -41,6 +41,7 @@ int main( int argc,char* argv[] )
 
 		const AVCodec* pCodec = nullptr;
 		AVCodecParameters* pCodecParameters = nullptr;
+		int iIndexStream = -1;
 
 		for( int i = 0; i < pFormatCtx->nb_streams; ++i )
 		{
@@ -65,8 +66,12 @@ int main( int argc,char* argv[] )
 				if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_VIDEO )
 				{
 					printf( "Video Codec: resolution %d x %d :\n",pLocalCodecParameters->width,pLocalCodecParameters->height );
-					pCodec = pLocalCodec;
-					pCodecParameters = pLocalCodecParameters;
+					if ( iIndexStream == -1 )
+					{
+						pCodec = pLocalCodec;
+						pCodecParameters = pLocalCodecParameters;
+						iIndexStream = i;
+					}
 				}
 				else if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_AUDIO )
 				{
@@ -108,14 +113,55 @@ int main( int argc,char* argv[] )
 			return -1;
 		}
 
-		int i = 0;
 		while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
 		{
-			printf( "Packet n~%i; pts %" PRId64",dts %" PRId64",size %" PRId64",duration %" PRId64",pos %" PRId64" \n",i,pPacket->pts,pPacket->dts,pPacket->size,pPacket->duration,pPacket->pos );
-			++i;
+			if ( pPacket == nullptr || pPacket->stream_index == iIndexStream )
+				continue;
+
+			int iAns = avcodec_send_packet( pCodecContext,pPacket );//send the raw data packet (compressed frame) to the decoder, through the codec context
+			if ( iAns >= 0 )
+			{
+				iAns = avcodec_receive_frame( pCodecContext,pFrame ); //receive the raw data frame (uncompressed frame) from the decoder, through the same codec context
+				switch( iAns )
+				{
+					case 0:
+					{
+						printf( "Frame %" PRId64"( type = %c,size = %" PRId64" bytes,format = %d ) pts %" PRId64" \n",
+							pCodecContext->frame_num,
+							av_get_picture_type_char( pFrame->pict_type ),
+							pFrame->pkt_dts,
+							pFrame->format,
+							pFrame->pts
+						);
+						break;
+					}
+					case AVERROR( EINVAL ):
+					{
+						std::cerr << "Codec not opened, it is an encoder, or requires flush" << std::endl;
+						break;
+					}
+					case AVERROR( ENOMEM ):
+					{
+						std::cerr << "Failed to add packet to internal queue, or similar" << std::endl;
+						break;
+					}
+					case AVERROR( AVERROR_EOF ):
+					case AVERROR( EAGAIN ):
+						break;
+						
+					default:
+						std::cerr << "Case " << iAns << " in av_read_frame is not handled" << std::endl;
+						break;
+				}
+			}
+			av_packet_unref( pPacket );
 		}
 
 		avformat_close_input( &pFormatCtx );
+		av_packet_free( &pPacket );
+		av_frame_free( &pFrame );
+		avcodec_free_context( &pCodecContext );
 	}
 	return 0;
 }
+
