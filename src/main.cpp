@@ -7,7 +7,38 @@ extern "C" {
 #include <libavformat/avformat.h>
 }
 
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
 static const char* src_filename = nullptr;
+static SDL_Window *window = nullptr;
+static SDL_Renderer *renderer = nullptr;
+static SDL_GPUDevice* device = nullptr;
+
+int InitSDL()
+{
+	window = SDL_CreateWindow("VLCheap", 960, 540, SDL_WINDOW_RESIZABLE );
+	if ( window == nullptr )
+		return SDL_APP_FAILURE;
+
+	// create the device
+	device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr );
+	if ( device == nullptr )
+		return SDL_APP_FAILURE;
+
+	SDL_ClaimWindowForGPUDevice(device, window);
+
+	return SDL_APP_CONTINUE;
+}
+
+void QuitSDL()
+{
+	// destroy the GPU device
+	SDL_DestroyGPUDevice(device);
+
+	// destroy the window
+	SDL_DestroyWindow(window);
+}
 
 int main( int argc,char* argv[] )
 {
@@ -38,6 +69,9 @@ int main( int argc,char* argv[] )
 			std::cerr << "Could not find stream information" << std::endl;
 			return -1;
 		}
+
+		if ( InitSDL() != SDL_APP_CONTINUE )
+			return -1;
 
 		const AVCodec* pCodec = nullptr;
 		AVCodecParameters* pCodecParameters = nullptr;
@@ -115,7 +149,7 @@ int main( int argc,char* argv[] )
 
 		while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
 		{
-			if ( pPacket == nullptr || pPacket->stream_index == iIndexStream )
+			if ( pPacket->stream_index != iIndexStream )
 				continue;
 
 			int iAns = avcodec_send_packet( pCodecContext,pPacket );//send the raw data packet (compressed frame) to the decoder, through the codec context
@@ -162,6 +196,31 @@ int main( int argc,char* argv[] )
 		av_frame_free( &pFrame );
 		avcodec_free_context( &pCodecContext );
 	}
+
+	SDL_Event event;
+	bool quit = false;
+	while( !quit )
+	{
+		while( SDL_PollEvent( &event ) )
+		{
+			switch( event.type )
+			{
+				case SDL_EVENT_KEY_DOWN:
+				{
+					if ( event.key.key == SDLK_ESCAPE )
+						quit = true;
+					break;
+				}
+				case SDL_EVENT_QUIT:
+					quit = true;
+					break;
+				default:
+					break;
+			}
+		}
+	}
+
+	QuitSDL();
 	return 0;
 }
 
