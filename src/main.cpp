@@ -1,21 +1,122 @@
 #include <iostream>
 
 extern "C" {
-#include <libavformat/avformat.h>
+#include <libavutil/motion_vector.h>
 #include <libavcodec/avcodec.h>
-#include <libavutil/avutil.h>
+#include <libavformat/avformat.h>
 }
 
-int main( int argc, char* argv[] )
+static const char* src_filename = nullptr;
+
+int main( int argc,char* argv[] )
 {
 	if( argc >= 2 )
 	{
-		AVFormatContext* pFormatCtx = nullptr;
-		if( avformat_open_input( &pFormatCtx, argv[1], nullptr, nullptr ) != 0 )
+		src_filename = argv[1];
+		AVFormatContext* pFormatCtx = avformat_alloc_context();
+		if( !pFormatCtx )
 		{
-			std::cout << "Couldn't read input file" << std::endl;
+			std::cerr << "ERROR : could not allocate memory for format context" << std::endl;
 			return -1;
 		}
+
+		/* open input file, and allocate format context */
+		if( avformat_open_input( &pFormatCtx,src_filename,nullptr,nullptr ) != 0 )
+		{
+			std::cerr << "Could not open source file %s" << src_filename << std::endl;
+			return -1;
+		}
+		else
+		{
+			printf( "Format %s, duration %lld us \n",pFormatCtx->iformat->long_name,pFormatCtx->duration );
+		}
+
+		/* retrieve stream information */
+		if( avformat_find_stream_info( pFormatCtx,nullptr ) < 0 )
+		{
+			std::cerr << "Could not find stream information" << std::endl;
+			return -1;
+		}
+
+		const AVCodec* pCodec = nullptr;
+		AVCodecParameters* pCodecParameters = nullptr;
+
+		for( int i = 0; i < pFormatCtx->nb_streams; ++i )
+		{
+			AVCodecParameters* pLocalCodecParameters = pFormatCtx->streams[ i ]->codecpar;
+			printf( "AVStream->time_base before open coded %d/%d",pFormatCtx->streams[ i ]->time_base.num,pFormatCtx->streams[ i ]->time_base.den );
+			printf( "AVStream->r_frame_rate before open coded %d/%d",pFormatCtx->streams[ i ]->r_frame_rate.num,pFormatCtx->streams[ i ]->r_frame_rate.den );
+			printf( "AVStream->start_time %" PRId64,pFormatCtx->streams[ i ]->start_time );
+			printf( "AVStream->duration %" PRId64,pFormatCtx->streams[ i ]->duration );
+
+			printf( "finding the proper decoder (CODEC)" );
+
+			if( pLocalCodecParameters != nullptr )
+			{
+				const AVCodec* pLocalCodec = avcodec_find_decoder( pLocalCodecParameters->codec_id );
+				if( pLocalCodec == nullptr )
+				{
+					std::cerr << "ERROR : Unsupported codec " << pLocalCodecParameters->codec_id << std::endl;
+					continue;
+				}
+				
+				// specific for video and audio
+				if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_VIDEO )
+				{
+					printf( "Video Codec: resolution %d x %d :\n",pLocalCodecParameters->width,pLocalCodecParameters->height );
+					pCodec = pLocalCodec;
+					pCodecParameters = pCodecParameters;
+
+					//Will hold context for decode process
+					AVCodecContext* pCodecContext = avcodec_alloc_context3( pCodec );
+					avcodec_parameters_to_context( pCodecContext,pCodecParameters );
+					avcodec_open2( pCodecContext,pCodec,nullptr );
+				}
+				else if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_AUDIO )
+				{
+					printf( "Audio Codec: %d channels, sample rate %d :\n",pLocalCodecParameters->ch_layout.nb_channels,pLocalCodecParameters->sample_rate );
+				}
+				printf( "\tCodec %s ID %d bit_rate %lld \n",pLocalCodec->long_name,pLocalCodec->id,pLocalCodecParameters->bit_rate );
+			}
+		}
+
+		AVCodecContext* pCodecContext = avcodec_alloc_context3( pCodec );
+		if( pCodecContext == nullptr )
+		{
+			std::cerr << "ERROR : could not allocate memory for codec context" << std::endl;
+			return -1;
+		}
+
+		if( avcodec_parameters_to_context( pCodecContext,pCodecParameters ) < 0 )
+		{
+			std::cerr << "Failed to allocate memory for AVCodecContext" << std::endl;
+			return -1;
+		}
+		if( avcodec_open2( pCodecContext,pCodec,nullptr ) < 0 )
+		{
+			std::cerr << "Failed to Initialize the AVCodecContext to use the given AVCodec"<< std::endl;
+			return -1;
+		}
+
+		AVPacket* pPacket = av_packet_alloc();
+		if( pPacket == nullptr )
+		{
+			std::cerr << "ERROR : failed to allocate memory for AVPacket" << std::endl;
+			return -1;
+		}
+		AVFrame* pFrame = av_frame_alloc();
+		if( pFrame == nullptr )
+		{
+			std::cerr << "ERROR : failed to allocate memory for AVFrame" << std::endl;
+			return -1;
+		}
+
+		while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
+		{
+
+		}
+
+		avformat_close_input( &pFormatCtx );
 	}
 	return 0;
 }
