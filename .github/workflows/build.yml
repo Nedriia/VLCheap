@@ -56,10 +56,14 @@ jobs:
             nasm pkg-config curl zip unzip tar autoconf automake libtool \
             libgl1-mesa-dev \
             libx11-dev \
+            libxext-dev \
             libxrandr-dev \
             libxinerama-dev \
             libxcursor-dev \
             libxi-dev \
+            libxss-dev \
+            libxfixes-dev \
+            libxtst-dev \
             libwayland-dev \
             libxkbcommon-dev
 
