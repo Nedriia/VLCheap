@@ -1,7 +1,10 @@
+vendor/** linguist-vendored
+vendor/** linguist-detectable=false
+CMakeLists.txt linguist-detectable=false
+*.cmake linguist-detectable=false
+
 *.c linguist-vendored
 *.asm linguist-vendored
-*.cmake linguist-vendored
-CMakeLists.txt linguist-vendored
 
 *.cpp linguist-language=C++
 *.hpp linguist-language=C++
