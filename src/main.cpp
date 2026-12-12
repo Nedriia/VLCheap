@@ -14,6 +14,27 @@ static const char* src_filename = nullptr;
 static SDL_Window *window = nullptr;
 static SDL_Renderer *renderer = nullptr;
 static SDL_GPUDevice* device = nullptr;
+static SDL_GPUBuffer* vertexBuffer = nullptr;
+static SDL_GPUTransferBuffer* transferBuffer = nullptr;
+static SDL_GPUShader* vertexShader = nullptr;
+static SDL_GPUShader* fragmentShader = nullptr;
+static SDL_GPUGraphicsPipeline* graphicsPipeline= nullptr;
+
+struct Vertex
+{
+	float x, y, z;
+	float r, g, b, a;
+};
+
+static Vertex vertices[]
+{
+	{ -1.0f,  1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f},   // top left vertex
+	{  1.0f,  1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f},   // top right vertex
+	{ -1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f},   // bottom left vertex
+	{  1.0f, -1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f}    // bottom right vertex
+};
+
+
 
 int InitSDL()
 {
@@ -22,17 +43,155 @@ int InitSDL()
 		return SDL_APP_FAILURE;
 
 	// create the device
-	device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr );
+	device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, true, nullptr );
 	if ( device == nullptr )
 		return SDL_APP_FAILURE;
 
 	SDL_ClaimWindowForGPUDevice(device, window);
+
+	// load the vertex shader code
+	size_t vertexCodeSize;
+	void* vertexCode = SDL_LoadFile("D:/Programmation/VLCheap/shaders/vertexShader.spv", &vertexCodeSize);
+
+	// create the vertex shader
+	SDL_GPUShaderCreateInfo vertexInfo{};
+	vertexInfo.code = (Uint8*)vertexCode; //convert to an array of bytes
+	vertexInfo.code_size = vertexCodeSize;
+	vertexInfo.entrypoint = "main";
+	vertexInfo.format = SDL_GPU_SHADERFORMAT_SPIRV; // loading .spv shaders
+	vertexInfo.stage = SDL_GPU_SHADERSTAGE_VERTEX; // vertex shader
+	vertexInfo.num_samplers = 0;
+	vertexInfo.num_storage_buffers = 0;
+	vertexInfo.num_storage_textures = 0;
+	vertexInfo.num_uniform_buffers = 0;
+	vertexShader = SDL_CreateGPUShader(device, &vertexInfo);
+
+	// free the file
+	SDL_free(vertexCode);
+
+	// create the fragment shader
+	size_t fragmentCodeSize;
+	void* fragmentCode = SDL_LoadFile("D:/Programmation/VLCheap/shaders/fragmentShader.spv", &fragmentCodeSize);
+
+	// create the fragment shader
+	SDL_GPUShaderCreateInfo fragmentInfo{};
+	fragmentInfo.code = (Uint8*)fragmentCode;
+	fragmentInfo.code_size = fragmentCodeSize;
+	fragmentInfo.entrypoint = "main";
+	fragmentInfo.format = SDL_GPU_SHADERFORMAT_SPIRV;
+	fragmentInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT; // fragment shader
+	fragmentInfo.num_samplers = 0;
+	fragmentInfo.num_storage_buffers = 0;
+	fragmentInfo.num_storage_textures = 0;
+	fragmentInfo.num_uniform_buffers = 0;
+
+	fragmentShader = SDL_CreateGPUShader(device, &fragmentInfo);
+
+	// free the file
+	SDL_free(fragmentCode);
+
+	SDL_GPUGraphicsPipelineCreateInfo pipelineInfo{};
+
+	// bind shaders
+	pipelineInfo.vertex_shader = vertexShader;
+	pipelineInfo.fragment_shader = fragmentShader;
+
+	// draw triangles
+	pipelineInfo.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+
+	// describe the vertex buffers
+	SDL_GPUVertexBufferDescription vertexBufferDescriptions[1];
+	vertexBufferDescriptions[0].slot = 0;
+	vertexBufferDescriptions[0].input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+	vertexBufferDescriptions[0].instance_step_rate = 0;
+	vertexBufferDescriptions[0].pitch = sizeof(Vertex);
+
+	pipelineInfo.vertex_input_state.num_vertex_buffers = 1;
+	pipelineInfo.vertex_input_state.vertex_buffer_descriptions = vertexBufferDescriptions;
+
+	// describe the vertex attribute
+	SDL_GPUVertexAttribute vertexAttributes[2];
+
+	// a_position
+	vertexAttributes[0].buffer_slot = 0; // fetch data from the buffer at slot 0
+	vertexAttributes[0].location = 0; // layout (location = 0) in shader
+	vertexAttributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; //vec3
+	vertexAttributes[0].offset = 0; // start from the first byte from current buffer position
+
+	// a_color
+	vertexAttributes[1].buffer_slot = 0; // use buffer at slot 0
+	vertexAttributes[1].location = 1; // layout (location = 1) in shader
+	vertexAttributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; // vec4
+	vertexAttributes[1].offset = sizeof(float) * 3; // 4th float from current buffer position
+
+	pipelineInfo.vertex_input_state.num_vertex_attributes = 2;
+	pipelineInfo.vertex_input_state.vertex_attributes = vertexAttributes;
+
+	// describe the color target
+	SDL_GPUColorTargetDescription colorTargetDescriptions[1];
+	colorTargetDescriptions[0] = {};
+	colorTargetDescriptions[0].format = SDL_GetGPUSwapchainTextureFormat(device, window);
+
+	pipelineInfo.target_info.num_color_targets = 1;
+	pipelineInfo.target_info.color_target_descriptions = colorTargetDescriptions;
+
+	// create the pipeline
+	graphicsPipeline = SDL_CreateGPUGraphicsPipeline(device, &pipelineInfo);
+
+	// we don't need to store the shaders after creating the pipeline
+	SDL_ReleaseGPUShader(device, vertexShader);
+	SDL_ReleaseGPUShader(device, fragmentShader);
+
+	// create the vertex buffer
+	SDL_GPUBufferCreateInfo bufferInfo{};
+	bufferInfo.size = sizeof(vertices);
+	bufferInfo.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+	vertexBuffer = SDL_CreateGPUBuffer(device, &bufferInfo);
+
+	// create a transfer buffer to upload to the vertex buffer
+	SDL_GPUTransferBufferCreateInfo transferInfo{};
+	transferInfo.size = sizeof(vertices);
+	transferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+	transferBuffer = SDL_CreateGPUTransferBuffer(device, &transferInfo);
+
+	// map the transfer buffer to a pointer
+	Vertex* data = (Vertex*)SDL_MapGPUTransferBuffer(device, transferBuffer, false);
+	SDL_memcpy(data, (void*)vertices, sizeof(vertices));
+
+	SDL_UnmapGPUTransferBuffer(device, transferBuffer);
+
+	// start a copy pass
+	SDL_GPUCommandBuffer* commandBuffer = SDL_AcquireGPUCommandBuffer(device);
+	SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(commandBuffer);
+
+	// where is the data
+	SDL_GPUTransferBufferLocation location{};
+	location.transfer_buffer = transferBuffer;
+	location.offset = 0; // start from the beginning
+
+	// where to upload the data
+	SDL_GPUBufferRegion region{};
+	region.buffer = vertexBuffer;
+	region.size = sizeof(vertices); // size of the data in bytes
+	region.offset = 0; // begin writing from the first vertex
+
+	// upload the data
+	SDL_UploadToGPUBuffer(copyPass, &location, &region, true);
+
+	// end the copy pass
+	SDL_EndGPUCopyPass(copyPass);
+	SDL_SubmitGPUCommandBuffer(commandBuffer);
 
 	return SDL_APP_CONTINUE;
 }
 
 void QuitSDL()
 {
+	SDL_ReleaseGPUBuffer(device, vertexBuffer);
+	SDL_ReleaseGPUTransferBuffer(device, transferBuffer );
+
+	SDL_ReleaseGPUGraphicsPipeline(device, graphicsPipeline);
+
 	// destroy the GPU device
 	SDL_DestroyGPUDevice(device);
 
@@ -70,9 +229,6 @@ int main( int argc,char* argv[] )
 			return -1;
 		}
 
-		if ( InitSDL() != SDL_APP_CONTINUE )
-			return -1;
-
 		const AVCodec* pCodec = nullptr;
 		AVCodecParameters* pCodecParameters = nullptr;
 		int iIndexStream = -1;
@@ -95,7 +251,7 @@ int main( int argc,char* argv[] )
 					std::cerr << "ERROR : Unsupported codec " << pLocalCodecParameters->codec_id << std::endl;
 					continue;
 				}
-				
+
 				// specific for video and audio
 				if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_VIDEO )
 				{
@@ -182,7 +338,7 @@ int main( int argc,char* argv[] )
 					case AVERROR( AVERROR_EOF ):
 					case AVERROR( EAGAIN ):
 						break;
-						
+
 					default:
 						std::cerr << "Case " << iAns << " in av_read_frame is not handled" << std::endl;
 						break;
@@ -196,6 +352,9 @@ int main( int argc,char* argv[] )
 		av_frame_free( &pFrame );
 		avcodec_free_context( &pCodecContext );
 	}
+
+	if ( InitSDL() != SDL_APP_CONTINUE )
+		return -1;
 
 	SDL_Event event;
 	bool quit = false;
@@ -218,6 +377,46 @@ int main( int argc,char* argv[] )
 					break;
 			}
 		}
+
+		// acquire the command buffer
+		SDL_GPUCommandBuffer* commandBuffer = SDL_AcquireGPUCommandBuffer(device);
+
+		// get the swapchain texture
+		SDL_GPUTexture* swapchainTexture;
+		Uint32 width, height;
+		SDL_WaitAndAcquireGPUSwapchainTexture(commandBuffer, window, &swapchainTexture, &width, &height);
+
+		// end the frame early if a swapchain texture is not available
+		if ( swapchainTexture == nullptr )
+		{
+			// you must always submit the command buffer
+			SDL_SubmitGPUCommandBuffer(commandBuffer);
+			continue;
+		}
+
+		// create the color target
+		SDL_GPUColorTargetInfo colorTargetInfo{};
+		colorTargetInfo.clear_color = {240/255.0f, 240/255.0f, 240/255.0f, 255/255.0f};
+		colorTargetInfo.load_op = SDL_GPU_LOADOP_CLEAR;
+		colorTargetInfo.store_op = SDL_GPU_STOREOP_STORE;
+		colorTargetInfo.texture = swapchainTexture;
+
+		// begin a render pass
+		SDL_GPURenderPass* renderPass = SDL_BeginGPURenderPass(commandBuffer, &colorTargetInfo, 1, NULL);
+
+		// bind the pipeline
+		SDL_BindGPUGraphicsPipeline(renderPass, graphicsPipeline);
+
+		// bind the vertex buffer
+		SDL_GPUBufferBinding bufferBindings[1];
+		bufferBindings[0].buffer = vertexBuffer;
+		bufferBindings[0].offset = 0;
+
+		SDL_BindGPUVertexBuffers(renderPass, 0, bufferBindings, 1);
+		SDL_DrawGPUPrimitives(renderPass, 3, 1, 0, 0);
+		SDL_EndGPURenderPass(renderPass);
+
+		SDL_SubmitGPUCommandBuffer(commandBuffer);
 	}
 
 	QuitSDL();
