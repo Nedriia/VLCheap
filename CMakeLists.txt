@@ -21,3 +21,7 @@ set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 add_subdirectory(${VENDOR_DIR}/SDL EXCLUDE_FROM_ALL)
 target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+        SHADERS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/shaders/"
+)

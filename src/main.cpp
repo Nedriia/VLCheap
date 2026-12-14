@@ -9,6 +9,7 @@ extern "C" {
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <string>
 
 static const char* src_filename = nullptr;
 static SDL_Window* window = nullptr;
@@ -66,7 +67,7 @@ int InitSDL()
 
 	// load the vertex shader code
 	size_t vertexCodeSize;
-	void* vertexCode = SDL_LoadFile( "D:/Programmation/VLCheap/shaders/vertexShader.spv",&vertexCodeSize );
+	void* vertexCode = SDL_LoadFile( std::string( std::string( SHADERS_PATH ) + "vertexShader.spv" ).c_str(),&vertexCodeSize);
 
 	// create the vertex shader
 	SDL_GPUShaderCreateInfo vertexInfo{};
@@ -86,7 +87,7 @@ int InitSDL()
 
 	// create the fragment shader
 	size_t fragmentCodeSize;
-	void* fragmentCode = SDL_LoadFile( "D:/Programmation/VLCheap/shaders/fragmentShader.spv",&fragmentCodeSize );
+	void* fragmentCode = SDL_LoadFile( std::string( std::string( SHADERS_PATH ) + "fragmentShader.spv" ).c_str(),&fragmentCodeSize );
 
 	// create the fragment shader
 	SDL_GPUShaderCreateInfo fragmentInfo{};
