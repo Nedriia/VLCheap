@@ -249,7 +249,7 @@ int InitSDL()
 	samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
 
 	sampler = SDL_CreateGPUSampler( device,&samplerInfo );
-	if( texture == nullptr )
+	if( sampler == nullptr )
 	{
 		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUSampler: %s",SDL_GetError() );
 		return SDL_APP_FAILURE;
@@ -276,7 +276,7 @@ int InitSDL()
 		return SDL_APP_FAILURE;
 	}
 	SDL_memcpy( data,( void* )vertices,sizeof( vertices ) );
-	SDL_memcpy( data + _countof( vertices ),( void* )indices,sizeof( indices ) );
+	SDL_memcpy( data + std::size( vertices ),( void* )indices,sizeof(indices));
 
 	SDL_UnmapGPUTransferBuffer( device,transferBuffer );
 /*-------------------------------------------------------/DATA-------------------------------------------------------*/
