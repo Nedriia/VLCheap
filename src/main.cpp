@@ -44,14 +44,25 @@ int InitSDL()
 {
 	window = SDL_CreateWindow( "VLCheap",960,540,SDL_WINDOW_RESIZABLE );
 	if( window == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateWindow: %s",SDL_GetError() );
 		return SDL_APP_FAILURE;
+	}
 
 	// create the device
 	device = SDL_CreateGPUDevice( SDL_GPU_SHADERFORMAT_SPIRV,true,nullptr );
 	if( device == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUDevice: %s",SDL_GetError() );
 		return SDL_APP_FAILURE;
+	}
+	SDL_Log( "Created GPU device: %s",SDL_GetGPUDeviceDriver( device ) );
 
-	SDL_ClaimWindowForGPUDevice( device,window );
+	if( !SDL_ClaimWindowForGPUDevice( device,window ) )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_ClaimWindowForGPUDevice: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
 
 	// load the vertex shader code
 	size_t vertexCodeSize;
@@ -152,11 +163,23 @@ int InitSDL()
 	bufferInfo.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
 	vertexBuffer = SDL_CreateGPUBuffer( device,&bufferInfo );
 
+	if( vertexBuffer == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUVertexBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
+
 	// create the index buffer
 	SDL_GPUBufferCreateInfo indexInfo{};
 	indexInfo.size = sizeof( indices );
 	indexInfo.usage = SDL_GPU_BUFFERUSAGE_INDEX;
 	indexBuffer = SDL_CreateGPUBuffer( device,&indexInfo );
+
+	if( indexBuffer == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUIndexBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
 
 	// create a transfer buffer to upload to the vertex buffer
 	SDL_GPUTransferBufferCreateInfo transferInfo{};
@@ -164,8 +187,19 @@ int InitSDL()
 	transferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
 	transferBuffer = SDL_CreateGPUTransferBuffer( device,&transferInfo );
 
+	if( transferBuffer == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUTransferBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
+
 	// map the transfer buffer to a pointer
 	Vertex* data = ( Vertex* )SDL_MapGPUTransferBuffer( device,transferBuffer,false );
+	if( data == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_MapGPUTransferBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
 	SDL_memcpy( data,( void* )vertices,sizeof( vertices ) );
 	SDL_memcpy( data + 4,( void* )indices,sizeof( indices ) );
 
@@ -173,7 +207,18 @@ int InitSDL()
 
 	// start a copy pass
 	SDL_GPUCommandBuffer* commandBuffer = SDL_AcquireGPUCommandBuffer( device );
+	if( commandBuffer == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_AcquireGPUCommandBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
 	SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass( commandBuffer );
+	if( copyPass == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_BeginGPUCopyPass: %s",SDL_GetError() );
+		SDL_CancelGPUCommandBuffer( commandBuffer );
+		return SDL_APP_FAILURE;
+	}
 
 	// where is the data
 	SDL_GPUTransferBufferLocation locationV{};
@@ -201,7 +246,11 @@ int InitSDL()
 
 	// end the copy pass
 	SDL_EndGPUCopyPass( copyPass );
-	SDL_SubmitGPUCommandBuffer( commandBuffer );
+	if( !SDL_SubmitGPUCommandBuffer( commandBuffer ) )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_SubmitGPUCommandBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
 
 	return SDL_APP_CONTINUE;
 }
