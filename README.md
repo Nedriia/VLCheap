@@ -3,5 +3,5 @@
 VLC but... without all the features
 </div>
 
- ![Screen 1](Captures/ScreenShotTest1.png)
+ ![Screen 1](captures/ScreenShotTest1.png)
 
