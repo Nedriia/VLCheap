@@ -67,7 +67,7 @@ int InitSDL()
 
 	// load the vertex shader code
 	size_t vertexCodeSize;
-	void* vertexCode = SDL_LoadFile( std::string( std::string( SHADERS_PATH ) + "vertexShader.spv" ).c_str(),&vertexCodeSize);
+	void* vertexCode = SDL_LoadFile( ( std::string( SHADERS_PATH ) + "vertexShader.spv" ).c_str(),&vertexCodeSize);
 
 	// create the vertex shader
 	SDL_GPUShaderCreateInfo vertexInfo{};
@@ -87,7 +87,7 @@ int InitSDL()
 
 	// create the fragment shader
 	size_t fragmentCodeSize;
-	void* fragmentCode = SDL_LoadFile( std::string( std::string( SHADERS_PATH ) + "fragmentShader.spv" ).c_str(),&fragmentCodeSize );
+	void* fragmentCode = SDL_LoadFile( ( std::string( SHADERS_PATH ) + "fragmentShader.spv" ).c_str(),&fragmentCodeSize );
 
 	// create the fragment shader
 	SDL_GPUShaderCreateInfo fragmentInfo{};
