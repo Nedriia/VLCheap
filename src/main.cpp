@@ -24,6 +24,8 @@ static SDL_GPUShader* fragmentShader = nullptr;
 static SDL_GPUGraphicsPipeline* graphicsPipeline = nullptr;
 static SDL_GPUTexture* texture = nullptr;
 static SDL_GPUSampler* sampler = nullptr;
+static constexpr int width = 426,height = 240;
+static uint8_t pixelData[ height ][ width ] = { 0 };
 
 struct Vertex
 {
@@ -43,38 +45,6 @@ unsigned int indices[] = {
 	0, 1, 2,
 	1, 2, 3
 };
-
-SDL_Surface* LoadImage( const char* imageFilename,int desiredChannels )
-{
-	SDL_Surface* result;
-	SDL_PixelFormat format;
-
-	result = SDL_LoadBMP( ( std::string( ASSET_PATH ) + imageFilename ).c_str() );
-	if( result == NULL )
-	{
-		SDL_Log( "Failed to load BMP: %s",SDL_GetError() );
-		return NULL;
-	}
-
-	if( desiredChannels == 4 )
-	{
-		format = SDL_PIXELFORMAT_ABGR8888;
-	}
-	else
-	{
-		SDL_assert( !"Unexpected desiredChannels" );
-		SDL_DestroySurface( result );
-		return NULL;
-	}
-	if( result->format != format )
-	{
-		SDL_Surface* next = SDL_ConvertSurface( result,format );
-		SDL_DestroySurface( result );
-		result = next;
-	}
-
-	return result;
-}
 
 int InitSDL()
 {
@@ -193,13 +163,6 @@ int InitSDL()
 	SDL_ReleaseGPUShader( device,vertexShader );
 	SDL_ReleaseGPUShader( device,fragmentShader );
 
-	SDL_Surface* imageData1 = LoadImage( "1-bmp-sample-2.bmp",4 );
-	if( imageData1 == NULL )
-	{
-		SDL_Log( "Could not load first image data!" );
-		return -1;
-	}
-
 	// create the vertex buffer
 	SDL_GPUBufferCreateInfo bufferInfo{};
 	bufferInfo.size = sizeof( vertices );
@@ -226,9 +189,9 @@ int InitSDL()
 
 	SDL_GPUTextureCreateInfo textureInfo{};
 	textureInfo.type = SDL_GPU_TEXTURETYPE_2D;
-	textureInfo.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-	textureInfo.width = imageData1->w;
-	textureInfo.height = imageData1->h;
+	textureInfo.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+	textureInfo.width = width;
+	textureInfo.height = height;
 	textureInfo.layer_count_or_depth = 1;
 	textureInfo.num_levels = 1;
 	textureInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -283,7 +246,7 @@ int InitSDL()
 
 /*-------------------------------------------------------TEXTURE-------------------------------------------------------*/
 	// Set up texture data
-	const Uint32 imageSizeInBytes = imageData1->w * imageData1->h * 4;
+	const Uint32 imageSizeInBytes = width * height * sizeof( uint8_t );
 
 	SDL_GPUTransferBufferCreateInfo textureTransferInfo{};
 	textureTransferInfo.size = imageSizeInBytes * 2;
@@ -302,7 +265,7 @@ int InitSDL()
 		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_MapGPUTransferBuffer: %s",SDL_GetError() );
 		return SDL_APP_FAILURE;
 	}
-	SDL_memcpy( dataTexture,( void* )imageData1->pixels,imageSizeInBytes );
+	SDL_memcpy( dataTexture,pixelData,imageSizeInBytes );
 	SDL_UnmapGPUTransferBuffer( device,texturetransferBuffer );
 /*-------------------------------------------------------/TEXTURE-------------------------------------------------------*/
 
@@ -355,13 +318,12 @@ int InitSDL()
 
 	SDL_GPUTextureRegion regionTexture{};
 	regionTexture.texture = texture;
-	regionTexture.w = imageData1->w;
-	regionTexture.h = imageData1->h;
+	regionTexture.w = width;
+	regionTexture.h = height;
 	regionTexture.d = 1;
 	SDL_UploadToGPUTexture( copyPass,&locationT,&regionTexture,false );
 /*-------------------------------------------------------/TEXTURE-------------------------------------------------------*/
 
-	SDL_DestroySurface( imageData1 );
 	// end the copy pass
 	SDL_EndGPUCopyPass( copyPass );
 	if( !SDL_SubmitGPUCommandBuffer( commandBuffer ) )
@@ -497,7 +459,8 @@ int main( int argc,char* argv[] )
 			return -1;
 		}
 
-		while( av_read_frame( pFormatCtx,pPacket ) >= 0 )
+		int frameDecode = 0;
+		while( av_read_frame( pFormatCtx,pPacket ) >= 0 && frameDecode == 0 )
 		{
 			if( pPacket->stream_index != iIndexStream )
 				continue;
@@ -508,34 +471,39 @@ int main( int argc,char* argv[] )
 				iAns = avcodec_receive_frame( pCodecContext,pFrame ); //receive the raw data frame (uncompressed frame) from the decoder, through the same codec context
 				switch( iAns )
 				{
-				case 0:
-				{
-					printf( "Frame %" PRId64"( type = %c,size = %" PRId64" bytes,format = %d ) pts %" PRId64" \n",
-						pCodecContext->frame_num,
-						av_get_picture_type_char( pFrame->pict_type ),
-						pFrame->pkt_dts,
-						pFrame->format,
-						pFrame->pts
-					);
-					break;
-				}
-				case AVERROR( EINVAL ):
-				{
-					std::cerr << "Codec not opened, it is an encoder, or requires flush" << std::endl;
-					break;
-				}
-				case AVERROR( ENOMEM ):
-				{
-					std::cerr << "Failed to add packet to internal queue, or similar" << std::endl;
-					break;
-				}
-				case AVERROR( AVERROR_EOF ):
-				case AVERROR( EAGAIN ):
-					break;
+					case 0:
+					{
+						printf( "Frame %" PRId64"( type = %c,size = %" PRId64" bytes,format = %d ) pts %" PRId64" \n",
+							pCodecContext->frame_num,
+							av_get_picture_type_char( pFrame->pict_type ),
+							pFrame->pkt_dts,
+							pFrame->format,
+							pFrame->pts
+						);
 
-				default:
-					std::cerr << "Case " << iAns << " in av_read_frame is not handled" << std::endl;
-					break;
+						//Fill pixel data buffer
+						for( int y = 0; y < pFrame->height; ++y )
+							memcpy( pixelData[ y ],pFrame->data[ 0 ] + y * pFrame->linesize[ 0 ],pFrame->width );
+						frameDecode++;
+						break;
+					}
+					case AVERROR( EINVAL ):
+					{
+						std::cerr << "Codec not opened, it is an encoder, or requires flush" << std::endl;
+						break;
+					}
+					case AVERROR( ENOMEM ):
+					{
+						std::cerr << "Failed to add packet to internal queue, or similar" << std::endl;
+						break;
+					}
+					case AVERROR( AVERROR_EOF ):
+					case AVERROR( EAGAIN ):
+						break;
+
+					default:
+						std::cerr << "Case " << iAns << " in av_read_frame is not handled" << std::endl;
+						break;
 				}
 			}
 			av_packet_unref( pPacket );

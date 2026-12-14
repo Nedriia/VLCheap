@@ -7,5 +7,6 @@ layout(set = 2, binding = 0) uniform sampler2D oTexture;
 
 void main()
 {
-	FragColor = texture(oTexture, TexCoord);
+	float v = texture( oTexture, TexCoord ).r;
+	FragColor = vec4( v,v,v,1.0f );
 }
