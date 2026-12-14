@@ -18,28 +18,63 @@ static SDL_GPUDevice* device = nullptr;
 static SDL_GPUBuffer* vertexBuffer = nullptr;
 static SDL_GPUBuffer* indexBuffer = nullptr;
 static SDL_GPUTransferBuffer* transferBuffer = nullptr;
+static SDL_GPUTransferBuffer* texturetransferBuffer = nullptr;
 static SDL_GPUShader* vertexShader = nullptr;
 static SDL_GPUShader* fragmentShader = nullptr;
 static SDL_GPUGraphicsPipeline* graphicsPipeline = nullptr;
+static SDL_GPUTexture* texture = nullptr;
+static SDL_GPUSampler* sampler = nullptr;
 
 struct Vertex
 {
 	float x,y,z;
-	float r,g,b,a;
+	float UV_x, UV_y;
 };
 
 static Vertex vertices[]
 {
-	{ -1.0f,  1.0f, 0.0f, 0.10f, 0.20f, 0.55f, 1.0f },// top left
-	{  1.0f,  1.0f, 0.0f, 0.20f, 0.50f, 0.85f, 1.0f },// top right
-	{ -1.0f, -1.0f, 0.0f, 0.30f, 0.20f, 0.65f, 1.0f },// bottom left
-	{  1.0f, -1.0f, 0.0f, 0.25f, 0.75f, 0.80f, 1.0f }// bottom right
+	{ -1.0f,  1.0f, 0.0f, 0.00f, 0.00f },// top left
+	{  1.0f,  1.0f, 0.0f, 1.00f, 0.00f },// top right
+	{ -1.0f, -1.0f, 0.0f, 0.00f, 1.00f },// bottom left
+	{  1.0f, -1.0f, 0.0f, 1.00f, 1.00f }// bottom right
 };
 
 unsigned int indices[] = {
 	0, 1, 2,
 	1, 2, 3
 };
+
+SDL_Surface* LoadImage( const char* imageFilename,int desiredChannels )
+{
+	SDL_Surface* result;
+	SDL_PixelFormat format;
+
+	result = SDL_LoadBMP( ( std::string( ASSET_PATH ) + imageFilename ).c_str() );
+	if( result == NULL )
+	{
+		SDL_Log( "Failed to load BMP: %s",SDL_GetError() );
+		return NULL;
+	}
+
+	if( desiredChannels == 4 )
+	{
+		format = SDL_PIXELFORMAT_ABGR8888;
+	}
+	else
+	{
+		SDL_assert( !"Unexpected desiredChannels" );
+		SDL_DestroySurface( result );
+		return NULL;
+	}
+	if( result->format != format )
+	{
+		SDL_Surface* next = SDL_ConvertSurface( result,format );
+		SDL_DestroySurface( result );
+		result = next;
+	}
+
+	return result;
+}
 
 int InitSDL()
 {
@@ -96,7 +131,7 @@ int InitSDL()
 	fragmentInfo.entrypoint = "main";
 	fragmentInfo.format = SDL_GPU_SHADERFORMAT_SPIRV;
 	fragmentInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT; // fragment shader
-	fragmentInfo.num_samplers = 0;
+	fragmentInfo.num_samplers = 1;
 	fragmentInfo.num_storage_buffers = 0;
 	fragmentInfo.num_storage_textures = 0;
 	fragmentInfo.num_uniform_buffers = 0;
@@ -137,7 +172,7 @@ int InitSDL()
 	// a_color
 	vertexAttributes[ 1 ].buffer_slot = 0; // use buffer at slot 0
 	vertexAttributes[ 1 ].location = 1; // layout (location = 1) in shader
-	vertexAttributes[ 1 ].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; // vec4
+	vertexAttributes[ 1 ].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
 	vertexAttributes[ 1 ].offset = sizeof( float ) * 3; // 4th float from current buffer position
 
 	pipelineInfo.vertex_input_state.num_vertex_attributes = 2;
@@ -157,6 +192,13 @@ int InitSDL()
 	// we don't need to store the shaders after creating the pipeline
 	SDL_ReleaseGPUShader( device,vertexShader );
 	SDL_ReleaseGPUShader( device,fragmentShader );
+
+	SDL_Surface* imageData1 = LoadImage( "1-bmp-sample-2.bmp",4 );
+	if( imageData1 == NULL )
+	{
+		SDL_Log( "Could not load first image data!" );
+		return -1;
+	}
 
 	// create the vertex buffer
 	SDL_GPUBufferCreateInfo bufferInfo{};
@@ -182,6 +224,38 @@ int InitSDL()
 		return SDL_APP_FAILURE;
 	}
 
+	SDL_GPUTextureCreateInfo textureInfo{};
+	textureInfo.type = SDL_GPU_TEXTURETYPE_2D;
+	textureInfo.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+	textureInfo.width = imageData1->w;
+	textureInfo.height = imageData1->h;
+	textureInfo.layer_count_or_depth = 1;
+	textureInfo.num_levels = 1;
+	textureInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+
+	texture = SDL_CreateGPUTexture( device,&textureInfo );
+	if( texture == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUTexture: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
+
+	SDL_GPUSamplerCreateInfo samplerInfo{};
+	samplerInfo.min_filter = SDL_GPU_FILTER_NEAREST;
+	samplerInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
+	samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+	samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+	samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+	samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+
+	sampler = SDL_CreateGPUSampler( device,&samplerInfo );
+	if( texture == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUSampler: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
+
+/*-------------------------------------------------------DATA-------------------------------------------------------*/
 	// create a transfer buffer to upload to the vertex buffer
 	SDL_GPUTransferBufferCreateInfo transferInfo{};
 	transferInfo.size = sizeof( vertices ) + sizeof( indices );
@@ -193,7 +267,7 @@ int InitSDL()
 		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUTransferBuffer: %s",SDL_GetError() );
 		return SDL_APP_FAILURE;
 	}
-
+	
 	// map the transfer buffer to a pointer
 	Vertex* data = ( Vertex* )SDL_MapGPUTransferBuffer( device,transferBuffer,false );
 	if( data == nullptr )
@@ -202,9 +276,35 @@ int InitSDL()
 		return SDL_APP_FAILURE;
 	}
 	SDL_memcpy( data,( void* )vertices,sizeof( vertices ) );
-	SDL_memcpy( data + 4,( void* )indices,sizeof( indices ) );
+	SDL_memcpy( data + _countof( vertices ),( void* )indices,sizeof( indices ) );
 
 	SDL_UnmapGPUTransferBuffer( device,transferBuffer );
+/*-------------------------------------------------------/DATA-------------------------------------------------------*/
+
+/*-------------------------------------------------------TEXTURE-------------------------------------------------------*/
+	// Set up texture data
+	const Uint32 imageSizeInBytes = imageData1->w * imageData1->h * 4;
+
+	SDL_GPUTransferBufferCreateInfo textureTransferInfo{};
+	textureTransferInfo.size = imageSizeInBytes * 2;
+	textureTransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+	texturetransferBuffer = SDL_CreateGPUTransferBuffer( device,&textureTransferInfo );
+
+	if( texturetransferBuffer == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUTransferBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
+
+	Vertex* dataTexture = ( Vertex* )SDL_MapGPUTransferBuffer( device,texturetransferBuffer,false );
+	if( dataTexture == nullptr )
+	{
+		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_MapGPUTransferBuffer: %s",SDL_GetError() );
+		return SDL_APP_FAILURE;
+	}
+	SDL_memcpy( dataTexture,( void* )imageData1->pixels,imageSizeInBytes );
+	SDL_UnmapGPUTransferBuffer( device,texturetransferBuffer );
+/*-------------------------------------------------------/TEXTURE-------------------------------------------------------*/
 
 	// start a copy pass
 	SDL_GPUCommandBuffer* commandBuffer = SDL_AcquireGPUCommandBuffer( device );
@@ -221,6 +321,7 @@ int InitSDL()
 		return SDL_APP_FAILURE;
 	}
 
+/*-------------------------------------------------------VERTEX-------------------------------------------------------*/
 	// where is the data
 	SDL_GPUTransferBufferLocation locationV{};
 	locationV.transfer_buffer = transferBuffer;
@@ -232,19 +333,35 @@ int InitSDL()
 	regionVertices.size = sizeof( vertices ); // size of the data in bytes
 	regionVertices.offset = 0; // begin writing from the first vertex
 
-	// upload the data
 	SDL_UploadToGPUBuffer( copyPass,&locationV,&regionVertices,false );
+/*-------------------------------------------------------/VERTEX-------------------------------------------------------*/
 
+/*-------------------------------------------------------INDICES-------------------------------------------------------*/
 	SDL_GPUTransferBufferLocation locationI{};
 	locationI.transfer_buffer = transferBuffer;
-	locationI.offset = sizeof( vertices ); // start from the beginning
+	locationI.offset = sizeof( vertices );
 
 	SDL_GPUBufferRegion regionIndices{};
 	regionIndices.buffer = indexBuffer;
 	regionIndices.size = sizeof( indices );
 	regionIndices.offset = 0;
 	SDL_UploadToGPUBuffer( copyPass,&locationI,&regionIndices,false );
+/*-------------------------------------------------------/INDICES-------------------------------------------------------*/
 
+/*-------------------------------------------------------TEXTURE-------------------------------------------------------*/
+	SDL_GPUTextureTransferInfo locationT{};
+	locationT.transfer_buffer = texturetransferBuffer;
+	locationT.offset = 0;
+
+	SDL_GPUTextureRegion regionTexture{};
+	regionTexture.texture = texture;
+	regionTexture.w = imageData1->w;
+	regionTexture.h = imageData1->h;
+	regionTexture.d = 1;
+	SDL_UploadToGPUTexture( copyPass,&locationT,&regionTexture,false );
+/*-------------------------------------------------------/TEXTURE-------------------------------------------------------*/
+
+	SDL_DestroySurface( imageData1 );
 	// end the copy pass
 	SDL_EndGPUCopyPass( copyPass );
 	if( !SDL_SubmitGPUCommandBuffer( commandBuffer ) )
@@ -258,9 +375,14 @@ int InitSDL()
 
 void QuitSDL()
 {
+	SDL_ReleaseGPUTexture( device, texture );
+	SDL_ReleaseGPUSampler( device, sampler );
+
 	SDL_ReleaseGPUBuffer( device,vertexBuffer );
 	SDL_ReleaseGPUBuffer( device,indexBuffer );
+
 	SDL_ReleaseGPUTransferBuffer( device,transferBuffer );
+	SDL_ReleaseGPUTransferBuffer( device,texturetransferBuffer );
 
 	SDL_ReleaseGPUGraphicsPipeline( device,graphicsPipeline );
 
@@ -491,6 +613,11 @@ int main( int argc,char* argv[] )
 		bufferBindingsIndices[ 0 ].offset = 0;
 
 		SDL_BindGPUIndexBuffer( renderPass,bufferBindingsIndices,SDL_GPU_INDEXELEMENTSIZE_32BIT );
+
+		SDL_GPUTextureSamplerBinding samplerBindig[ 1 ];
+		samplerBindig[ 0 ].texture = texture;
+		samplerBindig[ 0 ].sampler = sampler;
+		SDL_BindGPUFragmentSamplers( renderPass,0,samplerBindig,1 );
 
 		SDL_DrawGPUIndexedPrimitives( renderPass,6,1,0,0,0 );
 		SDL_EndGPURenderPass( renderPass );
