@@ -24,4 +24,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
         SHADERS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/shaders/"
+        ASSET_PATH="${CMAKE_CURRENT_SOURCE_DIR}/asset/"
 )
