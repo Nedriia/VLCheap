@@ -1,10 +1,11 @@
 #include <iostream>
 #include <inttypes.h>
 
-extern "C" {
-#include <libavutil/motion_vector.h>
-#include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
+extern "C"
+{
+	#include <libavutil/motion_vector.h>
+	#include <libavcodec/avcodec.h>
+	#include <libavformat/avformat.h>
 }
 
 #include <SDL3/SDL.h>
@@ -13,7 +14,6 @@ extern "C" {
 
 static const char* src_filename = nullptr;
 static SDL_Window* window = nullptr;
-static SDL_Renderer* renderer = nullptr;
 static SDL_GPUDevice* device = nullptr;
 static SDL_GPUBuffer* vertexBuffer = nullptr;
 static SDL_GPUBuffer* indexBuffer = nullptr;
@@ -478,7 +478,7 @@ int main( int argc,char* argv[] )
 							av_get_picture_type_char( pFrame->pict_type ),
 							pFrame->pkt_dts,
 							pFrame->format,
-							pFrame->pts
+							pFrame->pts //presentation timestamp
 						);
 
 						//Fill pixel data buffer
