@@ -12,9 +12,13 @@ set( VENDOR_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/vendor" )
 find_package(FFMPEG REQUIRED)
 
 add_executable(${PROJECT_NAME} 
-    src/main.cpp
-    src/IWindowManager.cpp
-    src/SDL_WindowManager.cpp
+        src/main.cpp
+        src/IWindowManager.cpp
+        src/SDL_WindowManager.cpp
+        src/IShader.cpp
+        src/IShader.h
+        src/SDL_Shader.cpp
+        src/SDL_Shader.h
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIRS})
