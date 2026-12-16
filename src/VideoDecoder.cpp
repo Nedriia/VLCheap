@@ -10,49 +10,70 @@ extern "C"
 #include <iostream>
 #include "Pipeline.h"
 #include "Texture.h"
-#include <SDL3/SDL_render.h >
 
-void VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileName )
+VideoDecoder::VideoDecoder() :
+	m_pFormatContext( nullptr ),
+	m_pCodec( nullptr ),
+	m_pCodecParameters( nullptr ),
+	m_iIndexStream( -1 ),
+	m_pPacket( nullptr ),
+	m_pFrame( nullptr ),
+	m_pCodecContext( nullptr )
+{}
+
+VideoDecoder::~VideoDecoder()
 {
-	if ( sFileName == nullptr )
-		return;
+	avformat_close_input( &m_pFormatContext );
+	av_packet_free( &m_pPacket );
+	av_frame_free( &m_pFrame );
+	avcodec_free_context( &m_pCodecContext );
+}
 
-	AVFormatContext* pFormatCtx = avformat_alloc_context();
-	if( !pFormatCtx )
+bool VideoDecoder::CheckFile( const char* sFileName )
+{
+	if( sFileName == nullptr )
+		return false;
+
+	m_pFormatContext = avformat_alloc_context();
+	if( !m_pFormatContext )
 	{
 		std::cerr << "ERROR : could not allocate memory for format context" << std::endl;
-		return;
+		return false;
 	}
 
 	/* open input file, and allocate format context */
-	if( avformat_open_input( &pFormatCtx,sFileName,nullptr,nullptr ) != 0 )
+	if( avformat_open_input( &m_pFormatContext,sFileName,nullptr,nullptr ) != 0 )
 	{
 		std::cerr << "Could not open source file %s" << sFileName << std::endl;
-		return;
+		return false;
 	}
 	else
 	{
-		printf( "Format %s, duration %lld us \n",pFormatCtx->iformat->long_name,pFormatCtx->duration );
+		printf( "Format %s, duration %lld us \n",m_pFormatContext->iformat->long_name,m_pFormatContext->duration );
 	}
+}
 
-	/* retrieve stream information */
-	if( avformat_find_stream_info( pFormatCtx,nullptr ) < 0 )
+void VideoDecoder::InitDecoder()
+{
+	if( !RetrieveStreamInformations() ) return;
+	if( !PrepareDecodeContext() ) return;
+}
+
+bool VideoDecoder::RetrieveStreamInformations()
+{
+	if( avformat_find_stream_info( m_pFormatContext,nullptr ) < 0 )
 	{
 		std::cerr << "Could not find stream information" << std::endl;
-		return;
+		return false;
 	}
 
-	const AVCodec* pCodec = nullptr;
-	AVCodecParameters* pCodecParameters = nullptr;
-	int iIndexStream = -1;
-
-	for( int i = 0; i < pFormatCtx->nb_streams; ++i )
+	for( int i = 0; i < m_pFormatContext->nb_streams; ++i )
 	{
-		AVCodecParameters* pLocalCodecParameters = pFormatCtx->streams[ i ]->codecpar;
-		printf( "AVStream->time_base before open coded %d/%d \n",pFormatCtx->streams[ i ]->time_base.num,pFormatCtx->streams[ i ]->time_base.den );
-		printf( "AVStream->r_frame_rate before open coded %d/%d \n",pFormatCtx->streams[ i ]->r_frame_rate.num,pFormatCtx->streams[ i ]->r_frame_rate.den );
-		printf( "AVStream->start_time %" PRId64"\n",pFormatCtx->streams[ i ]->start_time );
-		printf( "AVStream->duration %" PRId64"\n",pFormatCtx->streams[ i ]->duration );
+		AVCodecParameters* pLocalCodecParameters = m_pFormatContext->streams[ i ]->codecpar;
+		printf( "AVStream->time_base before open coded %d/%d \n",m_pFormatContext->streams[ i ]->time_base.num,m_pFormatContext->streams[ i ]->time_base.den );
+		printf( "AVStream->r_frame_rate before open coded %d/%d \n",m_pFormatContext->streams[ i ]->r_frame_rate.num,m_pFormatContext->streams[ i ]->r_frame_rate.den );
+		printf( "AVStream->start_time %" PRId64"\n",m_pFormatContext->streams[ i ]->start_time );
+		printf( "AVStream->duration %" PRId64"\n",m_pFormatContext->streams[ i ]->duration );
 
 		printf( "\nFinding the proper decoder (CODEC) : \n" );
 
@@ -69,11 +90,11 @@ void VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileN
 			if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_VIDEO )
 			{
 				printf( "Video Codec: resolution %d x %d :\n",pLocalCodecParameters->width,pLocalCodecParameters->height );
-				if( iIndexStream == -1 )
+				if( m_iIndexStream == -1 )
 				{
-					pCodec = pLocalCodec;
-					pCodecParameters = pLocalCodecParameters;
-					iIndexStream = i;
+					m_pCodec = pLocalCodec;
+					m_pCodecParameters = pLocalCodecParameters;
+					m_iIndexStream = i;
 				}
 			}
 			else if( pLocalCodecParameters->codec_type == AVMEDIA_TYPE_AUDIO )
@@ -84,72 +105,80 @@ void VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileN
 		}
 	}
 	std::cout << std::endl;
-	//Will hold context for decode process
-	AVCodecContext* pCodecContext = avcodec_alloc_context3( pCodec );
-	if( pCodecContext == nullptr )
+
+	return true;
+}
+
+bool VideoDecoder::PrepareDecodeContext()
+{
+	m_pCodecContext = avcodec_alloc_context3( m_pCodec );
+	if( m_pCodecContext == nullptr )
 	{
 		std::cerr << "ERROR : could not allocate memory for codec context" << std::endl;
-		return;
+		return false;
 	}
 
-	if( avcodec_parameters_to_context( pCodecContext,pCodecParameters ) < 0 )
+	if( avcodec_parameters_to_context( m_pCodecContext,m_pCodecParameters ) < 0 )
 	{
 		std::cerr << "Failed to allocate memory for AVCodecContext" << std::endl;
-		return;
+		return false;
 	}
-	if( avcodec_open2( pCodecContext,pCodec,nullptr ) < 0 )
+	if( avcodec_open2( m_pCodecContext,m_pCodec,nullptr ) < 0 )
 	{
 		std::cerr << "Failed to Initialize the AVCodecContext to use the given AVCodec" << std::endl;
-		return;
+		return false;
 	}
 
-	AVPacket* pPacket = av_packet_alloc();
-	if( pPacket == nullptr )
+	m_pPacket = av_packet_alloc();
+	if( m_pPacket == nullptr )
 	{
 		std::cerr << "ERROR : failed to allocate memory for AVPacket" << std::endl;
-		return;
+		return false;
 	}
-	AVFrame* pFrame = av_frame_alloc();
-	if( pFrame == nullptr )
+	m_pFrame = av_frame_alloc();
+	if( m_pFrame == nullptr )
 	{
 		std::cerr << "ERROR : failed to allocate memory for AVFrame" << std::endl;
-		return;
+		return false;
 	}
+	return true;
+}
 
+void VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
+{
 	int frameDecode = 0;
-	while( av_read_frame( pFormatCtx,pPacket ) >= 0 && frameDecode == 0 )
+	while( av_read_frame( m_pFormatContext,m_pPacket ) >= 0 )
 	{
-		if( pPacket->stream_index != iIndexStream )
+		if( m_pPacket->stream_index != m_iIndexStream )
 			continue;
 
-		int iAns = avcodec_send_packet( pCodecContext,pPacket );//send the raw data packet (compressed frame) to the decoder, through the codec context
+		int iAns = avcodec_send_packet( m_pCodecContext,m_pPacket );//send the raw data packet (compressed frame) to the decoder, through the codec context
 		if( iAns >= 0 )
 		{
-			iAns = avcodec_receive_frame( pCodecContext,pFrame ); //receive the raw data frame (uncompressed frame) from the decoder, through the same codec context
+			iAns = avcodec_receive_frame( m_pCodecContext,m_pFrame ); //receive the raw data frame (uncompressed frame) from the decoder, through the same codec context
 			switch( iAns )
 			{
 				case 0:
 				{
 					printf( "Frame %" PRId64"( type = %c,size = %" PRId64" bytes,format = %d ) pts %" PRId64" \n",
-						pCodecContext->frame_num,
-						av_get_picture_type_char( pFrame->pict_type ),
-						pFrame->pkt_dts,
-						pFrame->format,
-						pFrame->pts //presentation timestamp
+						m_pCodecContext->frame_num,
+						av_get_picture_type_char( m_pFrame->pict_type ),
+						m_pFrame->pkt_dts,
+						m_pFrame->format,
+						m_pFrame->pts //presentation timestamp
 					);
 
 					//Fill pixel data buffer
 					if( pGraphicPipeline && pGraphicPipeline->GetTexture() )
 					{
-						const int size = av_image_get_buffer_size( static_cast< AVPixelFormat >( pFrame->format ),pFrame->width,pFrame->height,1 );
+						const int size = av_image_get_buffer_size( static_cast< AVPixelFormat >( m_pFrame->format ),m_pFrame->width,m_pFrame->height,1 );
 						if( size > 0 )
 						{
 							std::vector<uint8_t> data;
 							data.resize( size );
-							av_image_copy_to_buffer( data.data(),size, pFrame->data,pFrame->linesize, static_cast< AVPixelFormat >( pFrame->format ),pFrame->width,pFrame->height,1 );
-							pGraphicPipeline->InitTexture( pFrame->width, pFrame->height );
+							av_image_copy_to_buffer( data.data(),size, m_pFrame->data,m_pFrame->linesize, static_cast< AVPixelFormat >( m_pFrame->format ),m_pFrame->width,m_pFrame->height,1 );
+							pGraphicPipeline->InitTexture( m_pFrame->width, m_pFrame->height );
 							pGraphicPipeline->GetTexture()->FillPixelData( data );
-							frameDecode++;
 						}
 					}
 					break;
@@ -173,11 +202,6 @@ void VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileN
 					break;
 			}
 		}
-		av_packet_unref( pPacket );
+		av_packet_unref( m_pPacket );
 	}
-
-	avformat_close_input( &pFormatCtx );
-	av_packet_free( &pPacket );
-	av_frame_free( &pFrame );
-	avcodec_free_context( &pCodecContext );
 }

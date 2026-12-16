@@ -36,10 +36,11 @@ int main( int argc,char* argv[] )
 	m_pGraphicPipeline =	std::make_unique<Pipeline>();
 	m_pVideoDecoder =		std::make_unique<VideoDecoder>();
 
-	if( InitApp() != 0 )
+	if( InitApp() != 0 || !m_pVideoDecoder->CheckFile( argv[ 1 ] ) )
 		return -1;
 
-	m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline.get(),argv[1]);
+	m_pVideoDecoder->InitDecoder();
+	m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline.get() );
 	m_pGraphicPipeline->UpdateTexture();
 
 	SDL_Event event;

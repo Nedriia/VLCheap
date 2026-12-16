@@ -2,11 +2,34 @@
 #define VLCHEAP_VIDEODECODER_H
 
 struct IPipeline;
+struct AVFormatContext;
+struct AVCodec;
+struct AVCodecParameters;
+struct AVPacket;
+struct AVFrame;
+struct AVCodecContext;
 class VideoDecoder
 {
 	public:
-		VideoDecoder() = default;
-		void DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileName = nullptr );
+		VideoDecoder();
+		~VideoDecoder();
+		bool CheckFile( const char* sFileName );
+		void InitDecoder();
+		void DecodeFrames( IPipeline* pGraphicPipeline );
+
+	private:
+		bool RetrieveStreamInformations();
+		bool PrepareDecodeContext();
+
+		AVFormatContext*	m_pFormatContext;
+
+		const AVCodec*		m_pCodec;
+		AVCodecParameters*	m_pCodecParameters;
+		int					m_iIndexStream;
+		AVPacket*			m_pPacket;
+		AVFrame*			m_pFrame;
+		AVCodecContext*		m_pCodecContext;
+
 };
 
 
