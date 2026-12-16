@@ -8,9 +8,10 @@
 #include "Shader.h"
 #include "Pipeline.h"
 #include "VideoDecoder.h"
+#include "Texture.h"
 
-std::unique_ptr<RenderDevice>	m_pRenderDevice;
-std::unique_ptr<Pipeline>		m_pGraphicPipeline;
+std::unique_ptr<IRenderDevice>	m_pRenderDevice;
+std::unique_ptr<IPipeline>		m_pGraphicPipeline;
 std::unique_ptr<VideoDecoder>	m_pVideoDecoder;
 
 int InitApp()
@@ -25,20 +26,21 @@ int InitApp()
 	PipelineDesc oPipelineDesc{};
 	oPipelineDesc.m_pShader = pShaderManager.get();
 	oPipelineDesc.m_pRenderDevice = m_pRenderDevice.get();
-	m_pGraphicPipeline->CreatePipeline( reinterpret_cast<Shader*>(oPipelineDesc.m_pShader ), reinterpret_cast<RenderDevice*>( oPipelineDesc.m_pRenderDevice ) );
-	return 0;
+	iResult = m_pGraphicPipeline->CreatePipeline( oPipelineDesc.m_pShader, oPipelineDesc.m_pRenderDevice );
+	return iResult;
 }
 
 int main( int argc,char* argv[] )
 {
-	m_pRenderDevice = std::make_unique<RenderDevice>();
-	m_pGraphicPipeline = std::make_unique<Pipeline>();
-	m_pVideoDecoder = std::make_unique<VideoDecoder>();
+	m_pRenderDevice =		std::make_unique<RenderDevice>();
+	m_pGraphicPipeline =	std::make_unique<Pipeline>();
+	m_pVideoDecoder =		std::make_unique<VideoDecoder>();
 
-	if( InitApp() != SDL_APP_CONTINUE )
+	if( InitApp() != 0 )
 		return -1;
 
-	m_pVideoDecoder->DecodeFrames( argv[ 1 ] );
+	m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline->GetTexture(), argv[ 1 ] );
+	m_pGraphicPipeline->UpdateTexture();
 
 	SDL_Event event;
 	bool quit = false;

@@ -16,6 +16,7 @@ struct PipelineDesc
 struct IRenderDevice
 {
 	virtual ~IRenderDevice() = default;
+	virtual int InitWindow() = 0;
 	virtual std::unique_ptr<IShader>   CreateShaders() = 0;
 };
 

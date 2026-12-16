@@ -17,6 +17,8 @@ add_executable(${PROJECT_NAME}
         src/Pipeline.cpp
         src/RenderDevice.cpp
         src/VideoDecoder.cpp
+        src/Texture.cpp
+        src/Texture.h
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIRS})

@@ -2,13 +2,14 @@
 
 extern "C"
 {
-#include <libavutil/motion_vector.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 }
 #include <iostream>
+#include "Pipeline.h"
+#include "Texture.h"
 
-void VideoDecoder::DecodeFrames( const char* sFileName )
+void VideoDecoder::DecodeFrames( const ITexture* pTexture, const char* sFileName )
 {
 	if ( sFileName == nullptr )
 		return;
@@ -135,9 +136,9 @@ void VideoDecoder::DecodeFrames( const char* sFileName )
 					);
 
 					//Fill pixel data buffer
-					// for( int y = 0; y < pFrame->height; ++y )
-					// 	memcpy( pixelData[ y ],pFrame->data[ 0 ] + y * pFrame->linesize[ 0 ],pFrame->width );
-					// frameDecode++;
+					for( int y = 0; y < pFrame->height; ++y )
+						memcpy( ( void*)( pTexture->pixelData.data() + y * pFrame->width ),pFrame->data[ 0 ] + y * pFrame->linesize[ 0 ],pFrame->width );
+					frameDecode++;
 					break;
 				}
 				case AVERROR( EINVAL ):

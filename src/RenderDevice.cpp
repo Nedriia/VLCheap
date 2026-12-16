@@ -4,8 +4,8 @@
 
 #include <algorithm>
 
-int constexpr DefaultWidth = 960;
-int constexpr DefaultHeight = 540;
+int constexpr DefaultWidth = 426;
+int constexpr DefaultHeight = 240;
 
 RenderDevice::RenderDevice() :
 	m_pWindow( nullptr ),

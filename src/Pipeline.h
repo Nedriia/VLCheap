@@ -1,31 +1,46 @@
 #ifndef VLCHEAP_SDL_PIPELINE_H
 #define VLCHEAP_SDL_PIPELINE_H
-#include "SDL3/SDL_gpu.h"
-#include <iostream>
-struct IPipeline { virtual ~IPipeline() = default; };
+#include <memory>
 
-struct SDL_GPUGraphicsPipelineCreateInfo;
-class Shader;
-class RenderDevice;
+struct SDL_GPUGraphicsPipeline; struct SDL_GPUBuffer; struct SDL_GPUTransferBuffer; struct SDL_GPUDevice; struct SDL_Window; //Avoid an other include in the .h
+
+struct IShader;
+struct IRenderDevice;
+struct ITexture;
+struct IPipeline 
+{
+	virtual ~IPipeline() = default;
+	virtual int CreatePipeline( IShader* pShader, IRenderDevice* pRenderDevice ) = 0;
+	virtual void UpdateFrame() = 0;
+	virtual ITexture* GetTexture() const = 0;
+	virtual void CreateTexture( const int iWidth, const int iHeight ) = 0;
+	virtual void UpdateTexture() = 0;
+};
+
+class Texture;
 class Pipeline : public IPipeline
 {
 	public :
+
 		Pipeline();
 		~Pipeline();
-		int CreatePipeline( Shader* pShader, RenderDevice* pRenderDevice );
-		void UpdateFrame();
+		int CreatePipeline( IShader* _pShader,IRenderDevice* _pRenderDevice ) override;
+		void UpdateFrame() override;
+		void UpdateTexture() override;
+		void CreateTexture( const int iWidth, const int iHeight ) override;
+		ITexture* GetTexture() const override;
 
 	private:
+
 		SDL_GPUGraphicsPipeline* graphicsPipeline;
 		SDL_GPUBuffer* vertexBuffer;
 		SDL_GPUBuffer* indexBuffer;
-		SDL_GPUTexture* texture;
-		SDL_GPUSampler* sampler;
 		SDL_GPUTransferBuffer* transferBuffer;
-		SDL_GPUTransferBuffer* texturetransferBuffer;
 
-		SDL_GPUDevice*	m_pDevice;
-		SDL_Window*		m_pWindow;
+		SDL_GPUDevice*					m_pDevice;
+		SDL_Window*						m_pWindow;
+
+		std::unique_ptr<Texture>		m_pTexture;
 };
 
 
