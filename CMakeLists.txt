@@ -13,12 +13,10 @@ find_package(FFMPEG REQUIRED)
 
 add_executable(${PROJECT_NAME} 
         src/main.cpp
-        src/IWindowManager.cpp
-        src/SDL_WindowManager.cpp
-        src/IShader.cpp
-        src/IShader.h
-        src/SDL_Shader.cpp
-        src/SDL_Shader.h
+        src/Shader.cpp
+        src/Pipeline.cpp
+        src/RenderDevice.cpp
+        src/VideoDecoder.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIRS})
