@@ -13,8 +13,8 @@ struct IPipeline
 	virtual int CreatePipeline( IShader* pShader, IRenderDevice* pRenderDevice ) = 0;
 	virtual void UpdateFrame() = 0;
 	virtual ITexture* GetTexture() const = 0;
-	virtual void CreateTexture( const int iWidth, const int iHeight ) = 0;
 	virtual void UpdateTexture() = 0;
+	virtual void InitTexture( const int iWidth,const int iHeight ) = 0;
 };
 
 class Texture;
@@ -27,9 +27,8 @@ class Pipeline : public IPipeline
 		int CreatePipeline( IShader* _pShader,IRenderDevice* _pRenderDevice ) override;
 		void UpdateFrame() override;
 		void UpdateTexture() override;
-		void CreateTexture( const int iWidth, const int iHeight ) override;
 		ITexture* GetTexture() const override;
-
+		void InitTexture( const int iWidth,const int iHeight ) override;
 	private:
 
 		SDL_GPUGraphicsPipeline* graphicsPipeline;

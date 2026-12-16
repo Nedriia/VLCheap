@@ -39,7 +39,7 @@ int main( int argc,char* argv[] )
 	if( InitApp() != 0 )
 		return -1;
 
-	m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline->GetTexture(), argv[ 1 ] );
+	m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline.get(),argv[1]);
 	m_pGraphicPipeline->UpdateTexture();
 
 	SDL_Event event;

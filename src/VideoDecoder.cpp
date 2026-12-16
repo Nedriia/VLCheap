@@ -4,12 +4,15 @@ extern "C"
 {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/frame.h>
+#include <libavutil/imgutils.h>
 }
 #include <iostream>
 #include "Pipeline.h"
 #include "Texture.h"
+#include <SDL3/SDL_render.h >
 
-void VideoDecoder::DecodeFrames( const ITexture* pTexture, const char* sFileName )
+void VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileName )
 {
 	if ( sFileName == nullptr )
 		return;
@@ -136,9 +139,19 @@ void VideoDecoder::DecodeFrames( const ITexture* pTexture, const char* sFileName
 					);
 
 					//Fill pixel data buffer
-					for( int y = 0; y < pFrame->height; ++y )
-						memcpy( ( void*)( pTexture->pixelData.data() + y * pFrame->width ),pFrame->data[ 0 ] + y * pFrame->linesize[ 0 ],pFrame->width );
-					frameDecode++;
+					if( pGraphicPipeline && pGraphicPipeline->GetTexture() )
+					{
+						const int size = av_image_get_buffer_size( static_cast< AVPixelFormat >( pFrame->format ),pFrame->width,pFrame->height,1 );
+						if( size > 0 )
+						{
+							std::vector<uint8_t> data;
+							data.resize( size );
+							av_image_copy_to_buffer( data.data(),size, pFrame->data,pFrame->linesize, static_cast< AVPixelFormat >( pFrame->format ),pFrame->width,pFrame->height,1 );
+							pGraphicPipeline->InitTexture( pFrame->width, pFrame->height );
+							pGraphicPipeline->GetTexture()->FillPixelData( data );
+							frameDecode++;
+						}
+					}
 					break;
 				}
 				case AVERROR( EINVAL ):

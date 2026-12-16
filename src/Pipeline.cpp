@@ -26,10 +26,10 @@ unsigned int indices[] = {
 
 Texture::~Texture()
 {
-	SDL_ReleaseGPUTexture( m_pDevice, texture );
-	SDL_ReleaseGPUSampler( m_pDevice, sampler );
+	SDL_ReleaseGPUTexture( m_pDevice, m_pTexture );
+	SDL_ReleaseGPUSampler( m_pDevice, m_pSampler );
 
-	SDL_ReleaseGPUTransferBuffer( m_pDevice,texturetransferBuffer );
+	SDL_ReleaseGPUTransferBuffer( m_pDevice,m_pTexturetransferBuffer );
 }
 
 Pipeline::Pipeline() :
@@ -41,7 +41,6 @@ Pipeline::Pipeline() :
 	m_pDevice( nullptr ),
 	m_pWindow( nullptr )
 {
-
 }
 
 Pipeline::~Pipeline()
@@ -140,42 +139,10 @@ int Pipeline::CreatePipeline( IShader* _pShader,IRenderDevice* _pRenderDevice )
 	int width = 0;
 	int height = 0;
 	SDL_GetWindowSize( pRenderDevice->GetWindow(),&width,&height );
-	CreateTexture( width,height );
-	m_pTexture->pixelData.resize( static_cast< size_t >( width ) * height );
-
-	SDL_GPUTextureCreateInfo textureInfo{};
-	textureInfo.type = SDL_GPU_TEXTURETYPE_2D;
-	textureInfo.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
-	textureInfo.width = width;
-	textureInfo.height = height;
-	textureInfo.layer_count_or_depth = 1;
-	textureInfo.num_levels = 1;
-	textureInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-
-	m_pTexture->texture = SDL_CreateGPUTexture( pRenderDevice->GetGPUDevice(),&textureInfo );
-	if( m_pTexture->texture == nullptr )
-	{
-		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUTexture: %s",SDL_GetError() );
-		return SDL_APP_FAILURE;
-	}
-
-	SDL_GPUSamplerCreateInfo samplerInfo{};
-	samplerInfo.min_filter = SDL_GPU_FILTER_NEAREST;
-	samplerInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
-	samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-	samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-	samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-	samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-
-	m_pTexture->sampler = SDL_CreateGPUSampler( pRenderDevice->GetGPUDevice(),&samplerInfo );
-	if( m_pTexture->sampler == nullptr )
-	{
-		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUSampler: %s",SDL_GetError() );
-		return SDL_APP_FAILURE;
-	}
+	InitTexture( width,height ); //Serve as default texture while waiting frames to be decode
 
 	/*-------------------------------------------------------DATA-------------------------------------------------------*/
-		// create a transfer buffer to upload to the vertex buffer
+	// create a transfer buffer to upload to the vertex buffer
 	SDL_GPUTransferBufferCreateInfo transferInfo{};
 	transferInfo.size = sizeof( vertices ) + sizeof( indices );
 	transferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
@@ -242,7 +209,7 @@ int Pipeline::CreatePipeline( IShader* _pShader,IRenderDevice* _pRenderDevice )
 	SDL_UploadToGPUBuffer( copyPass,&locationI,&regionIndices,false );
 	/*-------------------------------------------------------/INDICES-------------------------------------------------------*/
 
-		// end the copy pass
+	// end the copy pass
 	SDL_EndGPUCopyPass( copyPass );
 	if( !SDL_SubmitGPUCommandBuffer( commandBuffer ) )
 	{
@@ -298,8 +265,8 @@ void Pipeline::UpdateFrame()
 	SDL_BindGPUIndexBuffer( renderPass,bufferBindingsIndices,SDL_GPU_INDEXELEMENTSIZE_32BIT );
 
 	SDL_GPUTextureSamplerBinding samplerBindig[ 1 ];
-	samplerBindig[ 0 ].texture = m_pTexture->texture;
-	samplerBindig[ 0 ].sampler = m_pTexture->sampler;
+	samplerBindig[ 0 ].texture = m_pTexture->m_pTexture;
+	samplerBindig[ 0 ].sampler = m_pTexture->m_pSampler;
 	SDL_BindGPUFragmentSamplers( renderPass,0,samplerBindig,1 );
 
 	SDL_DrawGPUIndexedPrimitives( renderPass,6,1,0,0,0 );
@@ -310,6 +277,9 @@ void Pipeline::UpdateFrame()
 
 void Pipeline::UpdateTexture()
 {
+	if( m_pTexture == nullptr )
+		return;
+
 	// start a copy pass
 	SDL_GPUCommandBuffer* commandBuffer = SDL_AcquireGPUCommandBuffer( m_pDevice );
 	if( commandBuffer == nullptr )
@@ -326,39 +296,39 @@ void Pipeline::UpdateTexture()
 	}
 
 	// Set up texture data
-	const Uint32 imageSizeInBytes = m_pTexture->width * m_pTexture->height * sizeof( uint8_t );
+	const Uint32 imageSizeInBytes = m_pTexture->m_iWidth * m_pTexture->m_iHeight * sizeof( uint8_t );
 
-	if( m_pTexture->texturetransferBuffer == nullptr )
+	if( m_pTexture->m_pTexturetransferBuffer == nullptr )
 	{
 		SDL_GPUTransferBufferCreateInfo textureTransferInfo{};
 		textureTransferInfo.size = imageSizeInBytes * 2;
 		textureTransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-		m_pTexture->texturetransferBuffer = SDL_CreateGPUTransferBuffer( m_pDevice,&textureTransferInfo );
+		m_pTexture->m_pTexturetransferBuffer = SDL_CreateGPUTransferBuffer( m_pDevice,&textureTransferInfo );
 
-		if( m_pTexture->texturetransferBuffer == nullptr )
+		if( m_pTexture->m_pTexturetransferBuffer == nullptr )
 		{
 			SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateGPUTransferBuffer: %s",SDL_GetError() );
 			return;
 		}
 	}
 
-	Vertex* dataTexture = ( Vertex* )SDL_MapGPUTransferBuffer( m_pDevice,m_pTexture->texturetransferBuffer,false );
+	Vertex* dataTexture = ( Vertex* )SDL_MapGPUTransferBuffer( m_pDevice,m_pTexture->m_pTexturetransferBuffer,false );
 	if( dataTexture == nullptr )
 	{
 		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_MapGPUTransferBuffer: %s",SDL_GetError() );
 		return;
 	}
-	SDL_memcpy( dataTexture,m_pTexture->pixelData.data(),imageSizeInBytes );
-	SDL_UnmapGPUTransferBuffer( m_pDevice,m_pTexture->texturetransferBuffer );
+	SDL_memcpy( dataTexture,m_pTexture->m_aPixelData.data(),imageSizeInBytes );
+	SDL_UnmapGPUTransferBuffer( m_pDevice,m_pTexture->m_pTexturetransferBuffer );
 
 	SDL_GPUTextureTransferInfo locationT{};
-	locationT.transfer_buffer = m_pTexture->texturetransferBuffer;
+	locationT.transfer_buffer = m_pTexture->m_pTexturetransferBuffer;
 	locationT.offset = 0;
 
 	SDL_GPUTextureRegion regionTexture{};
-	regionTexture.texture = m_pTexture->texture;
-	regionTexture.w = m_pTexture->width;
-	regionTexture.h = m_pTexture->height;
+	regionTexture.texture = m_pTexture->m_pTexture;
+	regionTexture.w = m_pTexture->m_iWidth;
+	regionTexture.h = m_pTexture->m_iHeight;
 	regionTexture.d = 1;
 	SDL_UploadToGPUTexture( copyPass,&locationT,&regionTexture,false );
 
@@ -370,22 +340,28 @@ void Pipeline::UpdateTexture()
 	}
 }
 
-void Pipeline::CreateTexture( const int iWidth, const int iHeight )
-{
-	if ( m_pDevice == nullptr )
-	{
-		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"Try to create a texture without a proper SDL_GPUDevice" );
-		return;
-	}
-	if ( m_pTexture != nullptr )
-		m_pTexture.reset();
-
-	m_pTexture = std::make_unique<Texture>( m_pDevice );
-	m_pTexture->width = iWidth;
-	m_pTexture->height = iHeight;
-}
-
 ITexture* Pipeline::GetTexture() const
 {
 	return m_pTexture.get();
+}
+
+void Pipeline::InitTexture( const int iWidth,const int iHeight )
+{
+	if( m_pTexture != nullptr )
+	{
+		if( m_pTexture->m_pTexturetransferBuffer )
+		{
+			SDL_ReleaseGPUTransferBuffer( m_pDevice,m_pTexture->m_pTexturetransferBuffer );
+			m_pTexture->m_pTexturetransferBuffer = nullptr;
+		}
+		if( m_pTexture->m_pTexture )
+		{
+			SDL_ReleaseGPUTexture( m_pDevice,m_pTexture->m_pTexture );
+			m_pTexture->m_pTexture = nullptr;
+		}
+		m_pTexture->Init( iWidth, iHeight );
+		return;
+	}
+
+	m_pTexture = Texture::Create( m_pDevice,iWidth,iHeight );
 }

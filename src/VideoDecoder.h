@@ -1,12 +1,12 @@
 #ifndef VLCHEAP_VIDEODECODER_H
 #define VLCHEAP_VIDEODECODER_H
 
-struct ITexture;
+struct IPipeline;
 class VideoDecoder
 {
 	public:
 		VideoDecoder() = default;
-		void DecodeFrames( const ITexture* pTexture, const char* sFileName = nullptr );
+		void DecodeFrames( IPipeline* pGraphicPipeline, const char* sFileName = nullptr );
 };
 
 

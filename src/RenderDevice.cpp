@@ -4,8 +4,8 @@
 
 #include <algorithm>
 
-int constexpr DefaultWidth = 426;
-int constexpr DefaultHeight = 240;
+int constexpr DefaultWidth = 1280;
+int constexpr DefaultHeight = 720;
 
 RenderDevice::RenderDevice() :
 	m_pWindow( nullptr ),
@@ -22,7 +22,7 @@ RenderDevice::~RenderDevice()
 
 int RenderDevice::InitWindow()
 {
-	m_pWindow = SDL_CreateWindow("VLCheap",DefaultWidth,DefaultHeight,SDL_WINDOW_RESIZABLE);
+	m_pWindow = SDL_CreateWindow( "VLCheap",DefaultWidth,DefaultHeight,SDL_WINDOW_RESIZABLE );
 	if( m_pWindow == nullptr )
 	{
 		SDL_LogError( SDL_LOG_CATEGORY_APPLICATION,"SDL_CreateWindow: %s",SDL_GetError() );
