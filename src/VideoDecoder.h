@@ -8,6 +8,7 @@ struct AVCodecParameters;
 struct AVPacket;
 struct AVFrame;
 struct AVCodecContext;
+
 class VideoDecoder
 {
 	public:
@@ -15,7 +16,7 @@ class VideoDecoder
 		~VideoDecoder();
 		bool CheckFile( const char* sFileName );
 		void InitDecoder();
-		void DecodeFrames( IPipeline* pGraphicPipeline );
+		bool DecodeFrames( IPipeline* pGraphicPipeline );
 
 	private:
 		bool RetrieveStreamInformations();
@@ -29,7 +30,6 @@ class VideoDecoder
 		AVPacket*			m_pPacket;
 		AVFrame*			m_pFrame;
 		AVCodecContext*		m_pCodecContext;
-
 };
 
 

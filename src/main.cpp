@@ -40,8 +40,6 @@ int main( int argc,char* argv[] )
 		return -1;
 
 	m_pVideoDecoder->InitDecoder();
-	m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline.get() );
-	m_pGraphicPipeline->UpdateTexture();
 
 	SDL_Event event;
 	bool quit = false;
@@ -64,7 +62,12 @@ int main( int argc,char* argv[] )
 				break;
 			}
 		}
-		m_pGraphicPipeline->UpdateFrame();
+
+		if( m_pVideoDecoder->DecodeFrames( m_pGraphicPipeline.get() ) )
+		{
+			m_pGraphicPipeline->UpdateTexture();
+			m_pGraphicPipeline->UpdateFrame();
+		}
 	}
 
 	return 0;
