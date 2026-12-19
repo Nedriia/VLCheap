@@ -16,7 +16,6 @@ extern "C"
 std::chrono::steady_clock::time_point start;
 std::chrono::steady_clock::time_point startTimer;
 std::chrono::steady_clock::time_point EndTimer;
-double oDelay = -1;
 
 VideoDecoder::VideoDecoder() :
 	m_pFormatContext( nullptr ),
@@ -25,8 +24,11 @@ VideoDecoder::VideoDecoder() :
 	m_iIndexStream( -1 ),
 	m_pPacket( nullptr ),
 	m_pFrame( nullptr ),
-	m_pCodecContext( nullptr )
-{}
+	m_pCodecContext( nullptr ),
+	m_pFrameDecoder( nullptr )
+{
+	m_pFrameDecoder = new FrameDecoder;
+}
 
 VideoDecoder::~VideoDecoder()
 {
@@ -34,6 +36,8 @@ VideoDecoder::~VideoDecoder()
 	av_packet_free( &m_pPacket );
 	av_frame_free( &m_pFrame );
 	avcodec_free_context( &m_pCodecContext );
+
+	delete m_pFrameDecoder;
 }
 
 bool VideoDecoder::CheckFile( const char* sFileName )
@@ -156,19 +160,49 @@ bool VideoDecoder::PrepareDecodeContext()
 
 bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 {
-	if( oDelay >= 0 )
+	if( m_pFrameDecoder == nullptr )
+		return false;
+
+	if( m_pFrameDecoder->m_pCurrentFrame && m_pFrameDecoder->m_pNextFrame )
 	{
-		if( std::chrono::duration<double,std::milli>( std::chrono::high_resolution_clock::now() - start ).count() < oDelay )
+		if( std::chrono::duration<double,std::milli>( std::chrono::high_resolution_clock::now() - start ).count() >= m_pFrameDecoder->m_dDelay )
+		{
+			std::swap( m_pFrameDecoder->m_pCurrentFrame,m_pFrameDecoder->m_pNextFrame );
+			av_frame_free( &m_pFrameDecoder->m_pNextFrame );
+			m_pFrameDecoder->m_pNextFrame = nullptr;
+
+			printf( "Frame %" PRId64"( type = %c,size = %" PRId64" bytes,format = %d ) pts %" PRId64", pts/sec %f \n",
+				m_pCodecContext->frame_num,
+				av_get_picture_type_char( m_pFrameDecoder->m_pCurrentFrame->pict_type ),
+				m_pFrameDecoder->m_pCurrentFrame->pkt_dts,
+				m_pFrameDecoder->m_pCurrentFrame->format,
+				m_pFrameDecoder->m_pCurrentFrame->pts, //presentation timestamp
+				m_pFrameDecoder->m_pCurrentFrame->pts * av_q2d( m_pFormatContext->streams[ m_iIndexStream ]->time_base )
+			);
+
+			const int iSize = av_image_get_buffer_size( static_cast< AVPixelFormat >( m_pFrameDecoder->m_pCurrentFrame->format ),m_pFrameDecoder->m_pCurrentFrame->width,m_pFrame->height,1 );
+			std::vector<uint8_t> data;
+			data.resize( iSize );
+			av_image_copy_to_buffer( data.data(),iSize,m_pFrameDecoder->m_pCurrentFrame->data,m_pFrameDecoder->m_pCurrentFrame->linesize,static_cast< AVPixelFormat >( m_pFrameDecoder->m_pCurrentFrame->format ),m_pFrameDecoder->m_pCurrentFrame->width,m_pFrameDecoder->m_pCurrentFrame->height,1 );
+			pGraphicPipeline->GetTexture()->FillPixelData( data );
+
+			start = std::chrono::high_resolution_clock::now();
+			if( startTimer == std::chrono::steady_clock::time_point{} )
+				startTimer = std::chrono::high_resolution_clock::now();
+
+			return true;
+		}
+		else
 			return false;
 	}
-
-	int64_t previousPts = INT64_MIN;
-	oDelay = -1;
 
 	while( av_read_frame( m_pFormatContext,m_pPacket ) >= 0 )
 	{
 		if( m_pPacket->stream_index != m_iIndexStream )
+		{
+			av_packet_unref( m_pPacket );
 			continue;
+		}
 
 		int iAns = avcodec_send_packet( m_pCodecContext,m_pPacket );//send the raw data packet (compressed frame) to the decoder, through the codec context
 		if( iAns >= 0 )
@@ -184,7 +218,7 @@ bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 						const int iSize = av_image_get_buffer_size( static_cast< AVPixelFormat >( m_pFrame->format ),m_pFrame->width,m_pFrame->height,1 );
 						if( iSize > 0 )
 						{
-							if( previousPts == INT64_MIN )
+							if( !m_pFrameDecoder->m_pCurrentFrame )
 							{
 								printf( "Frame %" PRId64"( type = %c,size = %" PRId64" bytes,format = %d ) pts %" PRId64", pts/sec %f \n",
 									m_pCodecContext->frame_num,
@@ -195,23 +229,22 @@ bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 									m_pFrame->pts * av_q2d( m_pFormatContext->streams[ m_iIndexStream ]->time_base )
 								);
 
-								previousPts = m_pFrame->pts;
+								m_pFrameDecoder->m_pCurrentFrame = av_frame_clone( m_pFrame );
 
 								std::vector<uint8_t> data;
 								data.resize( iSize );
 								av_image_copy_to_buffer( data.data(),iSize,m_pFrame->data,m_pFrame->linesize,static_cast< AVPixelFormat >( m_pFrame->format ),m_pFrame->width,m_pFrame->height,1 );
 								pGraphicPipeline->InitTexture( m_pFrame->width,m_pFrame->height );
 								pGraphicPipeline->GetTexture()->FillPixelData( data );
-
 								break;
 							}
 							else
 							{
-								oDelay = ( ( m_pFrame->pts - previousPts ) * av_q2d( m_pFormatContext->streams[ m_iIndexStream ]->time_base ) ) * 1000;
-								start = std::chrono::high_resolution_clock::now();
-								if( startTimer == std::chrono::steady_clock::time_point{} )
-									startTimer = std::chrono::high_resolution_clock::now();
-								return true;
+								m_pFrameDecoder->m_pNextFrame = av_frame_clone( m_pFrame );
+
+								m_pFrameDecoder->m_dDelay = ( ( m_pFrameDecoder->m_pNextFrame->pts - m_pFrameDecoder->m_pCurrentFrame->pts ) * av_q2d( m_pFormatContext->streams[ m_iIndexStream ]->time_base ) ) * 1000;
+								av_packet_unref( m_pPacket );
+								return false;
 							}
 						}
 					}

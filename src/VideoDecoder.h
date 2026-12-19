@@ -9,6 +9,14 @@ struct AVPacket;
 struct AVFrame;
 struct AVCodecContext;
 
+struct FrameDecoder
+{
+	AVFrame*	m_pCurrentFrame = nullptr;
+	AVFrame*	m_pNextFrame = nullptr;
+
+	double		m_dDelay = 0;
+};
+
 class VideoDecoder
 {
 	public:
@@ -30,6 +38,8 @@ class VideoDecoder
 		AVPacket*			m_pPacket;
 		AVFrame*			m_pFrame;
 		AVCodecContext*		m_pCodecContext;
+
+		FrameDecoder*		m_pFrameDecoder;
 };
 
 
