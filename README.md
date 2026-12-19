@@ -3,4 +3,4 @@
 VLC but... without all the features
 </div>
 
- ![Screen 1](captures/VLCheap2026-12-1822-40-23.gif)
+ ![Screen 1](captures/VLCheap2026-12-1908-45-59.gif)
