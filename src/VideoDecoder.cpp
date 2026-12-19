@@ -13,9 +13,11 @@ extern "C"
 
 #include <chrono>
 
-std::chrono::steady_clock::time_point start;
-std::chrono::steady_clock::time_point startTimer;
-std::chrono::steady_clock::time_point EndTimer;
+using namespace std::chrono;
+
+steady_clock::time_point start;
+steady_clock::time_point startTimer;
+steady_clock::time_point EndTimer;
 
 VideoDecoder::VideoDecoder() :
 	m_pFormatContext( nullptr ),
@@ -165,7 +167,7 @@ bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 
 	if( m_pFrameDecoder->m_pCurrentFrame && m_pFrameDecoder->m_pNextFrame )
 	{
-		if( std::chrono::duration<double,std::milli>( std::chrono::high_resolution_clock::now() - start ).count() >= m_pFrameDecoder->m_dDelay )
+		if( duration<double,std::milli>( steady_clock::now() - start ).count() >= m_pFrameDecoder->m_dDelay )
 		{
 			std::swap( m_pFrameDecoder->m_pCurrentFrame,m_pFrameDecoder->m_pNextFrame );
 			av_frame_free( &m_pFrameDecoder->m_pNextFrame );
@@ -186,9 +188,9 @@ bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 			av_image_copy_to_buffer( data.data(),iSize,m_pFrameDecoder->m_pCurrentFrame->data,m_pFrameDecoder->m_pCurrentFrame->linesize,static_cast< AVPixelFormat >( m_pFrameDecoder->m_pCurrentFrame->format ),m_pFrameDecoder->m_pCurrentFrame->width,m_pFrameDecoder->m_pCurrentFrame->height,1 );
 			pGraphicPipeline->GetTexture()->FillPixelData( data );
 
-			start = std::chrono::high_resolution_clock::now();
-			if( startTimer == std::chrono::steady_clock::time_point{} )
-				startTimer = std::chrono::high_resolution_clock::now();
+			start = steady_clock::now();
+			if( startTimer == steady_clock::time_point{} )
+				startTimer = steady_clock::now();
 
 			return true;
 		}
@@ -272,10 +274,10 @@ bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 		av_packet_unref( m_pPacket );
 	}
 
-	if( EndTimer == std::chrono::steady_clock::time_point{} )
+	if( EndTimer == steady_clock::time_point{} )
 	{
-		EndTimer = std::chrono::high_resolution_clock::now();
-		printf( "Total time : %f \n",std::chrono::duration<double>( EndTimer - startTimer ).count() );
+		EndTimer = high_resolution_clock::now();
+		printf( "Total time : %f \n",duration<double>( EndTimer - startTimer ).count() );
 	}
 	return false;
 }
