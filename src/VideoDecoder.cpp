@@ -276,7 +276,7 @@ bool VideoDecoder::DecodeFrames( IPipeline* pGraphicPipeline )
 
 	if( EndTimer == steady_clock::time_point{} )
 	{
-		EndTimer = high_resolution_clock::now();
+		EndTimer = steady_clock::now();
 		printf( "Total time : %f \n",duration<double>( EndTimer - startTimer ).count() );
 	}
 	return false;
